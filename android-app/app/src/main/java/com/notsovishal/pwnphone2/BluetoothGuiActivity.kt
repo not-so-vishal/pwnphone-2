@@ -5,8 +5,10 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -31,8 +33,10 @@ class BluetoothGuiActivity : AppCompatActivity() {
     private lateinit var attackBox: LinearLayout
     private lateinit var topBtBtn: MaterialButton
     private lateinit var scanBtn: MaterialButton
+    private lateinit var showBleCb: CheckBox
     private var activeProc: GuiShell.ProcessHandle? = null
     private var deviceCount = 0
+    private var lastScanOutput = ""
     private var kaliBtActive = false
     private var isScanning = false
     private var scanSeconds = 10
@@ -92,15 +96,33 @@ class BluetoothGuiActivity : AppCompatActivity() {
         ).apply { bottomMargin = GuiUi.dp(this@BluetoothGuiActivity, 6) }
         root.addView(logSv)
 
-        // Collapsible discovered devices list
+        // Collapsible discovered devices list + Show BLE filter
+        val devHeaderRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         devHeader = TextView(this).apply {
             text = "▸ Discovered Devices (0) — tap to expand"
             textSize = 11.5f
             setTextColor(Color.parseColor("#8B949E"))
             setPadding(GuiUi.dp(this@BluetoothGuiActivity, 2), GuiUi.dp(this@BluetoothGuiActivity, 2), 0, GuiUi.dp(this@BluetoothGuiActivity, 4))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener { toggleDeviceList() }
         }
-        root.addView(devHeader)
+        devHeaderRow.addView(devHeader)
+        showBleCb = CheckBox(this).apply {
+            text = "Show BLE"
+            textSize = 11f
+            setTextColor(Color.parseColor("#8B949E"))
+            isChecked = false
+            setOnCheckedChangeListener { _, _ ->
+                if (lastScanOutput.isNotEmpty()) {
+                    parseAndPopulateDevices(lastScanOutput)
+                }
+            }
+        }
+        devHeaderRow.addView(showBleCb)
+        root.addView(devHeaderRow)
 
         devicesBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -429,7 +451,8 @@ class BluetoothGuiActivity : AppCompatActivity() {
                 isScanning = false
                 updateScanBtnLabel()
                 log("[*] Scan finished (rc=$rc).\n")
-                parseAndPopulateDevices(collected.toString())
+                lastScanOutput = collected.toString()
+                parseAndPopulateDevices(lastScanOutput)
                 refreshStatus()
             }
         )
@@ -438,35 +461,48 @@ class BluetoothGuiActivity : AppCompatActivity() {
     private fun parseAndPopulateDevices(output: String) {
         devicesBox.removeAllViews()
         val macRegex = Regex("([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})\\s+(.*)")
-        deviceCount = 0
+        val showBle = showBleCb.isChecked
+        val seen = LinkedHashMap<String, String>()
         output.lineSequence().forEach { line ->
             val m = macRegex.find(line.trim())
             if (m != null) {
-                val mac = m.groupValues[1]
+                val mac = m.groupValues[1].uppercase()
                 val info = m.groupValues[2].trim()
-                deviceCount++
-                val row = TextView(this).apply {
-                    text = "$mac  $info"
-                    textSize = 11.5f
-                    typeface = Typeface.MONOSPACE
-                    setTextColor(Color.parseColor("#E6EDF3"))
-                    setPadding(GuiUi.dp(this@BluetoothGuiActivity, 4), GuiUi.dp(this@BluetoothGuiActivity, 6), GuiUi.dp(this@BluetoothGuiActivity, 4), GuiUi.dp(this@BluetoothGuiActivity, 6))
-                    setOnClickListener {
-                        macEt.setText(mac)
-                        setDeviceListOpen(false)
-                        log("[+] Selected target MAC: $mac ($info)\n")
+                val isBleClutter = info.contains("[LE]", true) ||
+                    info.contains("BLE", true) ||
+                    info.contains("(unknown)", true) ||
+                    info.isBlank()
+                if (showBle || !isBleClutter) {
+                    val prev = seen[mac]
+                    if (prev == null || (prev.contains("unknown", true) && !info.contains("unknown", true))) {
+                        seen[mac] = info
                     }
                 }
-                val div = View(this).apply {
-                    setBackgroundColor(Color.parseColor("#243040"))
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
-                }
-                devicesBox.addView(row)
-                devicesBox.addView(div)
             }
         }
+        deviceCount = seen.size
+        seen.forEach { (mac, info) ->
+            val row = TextView(this).apply {
+                text = "$mac  $info"
+                textSize = 11.5f
+                typeface = Typeface.MONOSPACE
+                setTextColor(Color.parseColor("#E6EDF3"))
+                setPadding(GuiUi.dp(this@BluetoothGuiActivity, 4), GuiUi.dp(this@BluetoothGuiActivity, 6), GuiUi.dp(this@BluetoothGuiActivity, 4), GuiUi.dp(this@BluetoothGuiActivity, 6))
+                setOnClickListener {
+                    macEt.setText(mac)
+                    setDeviceListOpen(false)
+                    log("[+] Selected target MAC: $mac ($info)\n")
+                }
+            }
+            val div = View(this).apply {
+                setBackgroundColor(Color.parseColor("#243040"))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
+            }
+            devicesBox.addView(row)
+            devicesBox.addView(div)
+        }
         if (deviceCount == 0) {
-            showPlaceholderDevice("No devices found in last scan.")
+            showPlaceholderDevice(if (showBle) "No devices found in last scan." else "No Classic named devices found (check 'Show BLE' for LE/unnamed).")
             setDeviceListOpen(false)
         } else {
             setDeviceListOpen(true)

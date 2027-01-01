@@ -234,6 +234,7 @@ object GuiUi {
         { s: String -> s == "send" } to ("Send Input" to "Sends the typed command or line to the running interactive shell."),
         { s: String -> s.startsWith("bt:") } to ("Bluetooth Mode Status" to "Shows whether Kali hci0 is active (red) or normal Android Bluetooth is active (blue). Tap to toggle hci0 on/off."),
         { s: String -> s == "list" } to ("Device List" to "Expands or collapses the list of discovered Bluetooth devices. Tap any row to select its MAC address."),
+        { s: String -> s == "show ble" } to ("Show BLE / Unnamed Devices" to "Toggles whether Low Energy (BLE) and unnamed devices are included in the device list and scans. Keep unchecked to reduce clutter."),
         { s: String -> s == "bt on" } to ("BT On (hci0)" to "Hands Bluetooth from Android to Kali BlueZ (hci0) so raw BT/BLE tools can run."),
         { s: String -> s == "auto-start" } to ("Auto-Start" to "Toggles lazy auto-start for Kali Bluetooth services."),
         { s: String -> s == "l2ping" } to ("L2CAP Ping" to "Sends 5 L2CAP echo requests to the selected MAC address to test reachability and latency.\n\nUsage: Select a target MAC first."),

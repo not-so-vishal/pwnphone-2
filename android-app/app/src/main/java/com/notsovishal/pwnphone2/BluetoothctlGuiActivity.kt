@@ -5,10 +5,14 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import com.google.android.material.button.MaterialButton
@@ -22,6 +26,10 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
     private lateinit var macEt: EditText
     private lateinit var logSv: ScrollView
     private lateinit var logTv: android.widget.TextView
+    private lateinit var devHeader: TextView
+    private lateinit var devScroll: ScrollView
+    private lateinit var devicesBox: LinearLayout
+    private lateinit var showBleCb: CheckBox
     private var btctlProc: GuiShell.ProcessHandle? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var discOn = false
@@ -29,6 +37,7 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
     private var isBtConnected = false
     private var btAudioBtn: MaterialButton? = null
     private val seenMacs = HashSet<String>()
+    private val discoveredDevices = LinkedHashMap<String, String>()
     private lateinit var btAudio: BtAudioHelper
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,19 +73,69 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             0,
             1f
-        ).apply { bottomMargin = GuiUi.dp(this@BluetoothctlGuiActivity, 8) }
+        ).apply { bottomMargin = GuiUi.dp(this@BluetoothctlGuiActivity, 6) }
         root.addView(logSv)
 
+        // Collapsible BlueZ devices list + Show BLE filter
+        val devHeaderRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        devHeader = TextView(this).apply {
+            text = "▸ BlueZ Devices (0) — tap to expand"
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#8B949E"))
+            setPadding(GuiUi.dp(this@BluetoothctlGuiActivity, 2), GuiUi.dp(this@BluetoothctlGuiActivity, 2), 0, GuiUi.dp(this@BluetoothctlGuiActivity, 4))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener { toggleDeviceList() }
+        }
+        devHeaderRow.addView(devHeader)
+        showBleCb = CheckBox(this).apply {
+            text = "Show BLE"
+            textSize = 11f
+            setTextColor(Color.parseColor("#8B949E"))
+            isChecked = false
+            setOnCheckedChangeListener { _, _ -> rebuildDeviceList() }
+        }
+        devHeaderRow.addView(showBleCb)
+        root.addView(devHeaderRow)
+
+        devicesBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GuiUi.cardBg(this@BluetoothctlGuiActivity)
+            setPadding(GuiUi.dp(this@BluetoothctlGuiActivity, 10), GuiUi.dp(this@BluetoothctlGuiActivity, 6), GuiUi.dp(this@BluetoothctlGuiActivity, 10), GuiUi.dp(this@BluetoothctlGuiActivity, 6))
+        }
+        devScroll = ScrollView(this).apply {
+            visibility = View.GONE
+            addView(devicesBox)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                GuiUi.dp(this@BluetoothctlGuiActivity, 110)
+            ).apply { bottomMargin = GuiUi.dp(this@BluetoothctlGuiActivity, 6) }
+        }
+        root.addView(devScroll)
+
+        val macRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         macEt = EditText(this).apply {
             hint = "Target BD_ADDR (XX:XX:XX:XX:XX:XX)"
             setText(intent.getStringExtra(EXTRA_MAC).orEmpty())
             setHintTextColor(Color.parseColor("#6E7681"))
             setTextColor(Color.WHITE)
             typeface = Typeface.MONOSPACE
-            textSize = 12.5f
+            textSize = 12f
             setSingleLine(true)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        root.addView(macEt)
+        macRow.addView(macEt)
+        macRow.addView(MaterialButton(this).apply {
+            text = "List"
+            textSize = 11f
+            minimumWidth = 0
+            setPadding(GuiUi.dp(this@BluetoothctlGuiActivity, 10), GuiUi.dp(this@BluetoothctlGuiActivity, 4), GuiUi.dp(this@BluetoothctlGuiActivity, 10), GuiUi.dp(this@BluetoothctlGuiActivity, 4))
+            setOnClickListener { toggleDeviceList() }
+        })
+        root.addView(macRow)
+        rebuildDeviceList()
 
         root.addView(btnRow(
             "Pair" to "#00897B" to { withMac { m -> ensureSeenAndRun(m, "pair $m", "Pairing with $m...") } },
@@ -130,6 +189,7 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
             GuiShell.chrootCmd(cmd),
             onChunk = { chunk ->
                 GuiUi.appendLog(logSv, logTv, chunk)
+                parseDeviceLines(chunk)
                 val upper = chunk.uppercase()
                 val m = macEt.text.toString().trim().uppercase()
                 if (m.isNotEmpty() && upper.contains(m) && (upper.contains("DEVICE ") || upper.contains("[NEW]") || upper.contains("[CHG]"))) {
@@ -205,9 +265,116 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
         block(mac)
     }
 
+    private fun parseDeviceLines(chunk: String) {
+        val devRegex = Regex("""Device\s+([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})\s+(.+)""")
+        var changed = false
+        chunk.lineSequence().forEach { raw ->
+            val line = raw.trim()
+            val match = devRegex.find(line) ?: return@forEach
+            val mac = match.groupValues[1].uppercase()
+            val rest = match.groupValues[2].trim()
+            seenMacs.add(mac)
+            // Ignore [CHG] property update lines (RSSI:, Connected:, UUIDs:, etc.) as device names
+            val isPropUpdate = line.contains("[CHG]") ||
+                rest.startsWith("RSSI:", true) ||
+                rest.startsWith("TxPower:", true) ||
+                rest.startsWith("Connected:", true) ||
+                rest.startsWith("Paired:", true) ||
+                rest.startsWith("Trusted:", true) ||
+                rest.startsWith("UUIDs:", true) ||
+                rest.startsWith("ManufacturerData", true) ||
+                rest.startsWith("ServiceData", true) ||
+                rest.startsWith("Modalias:", true) ||
+                rest.startsWith("Class:", true) ||
+                rest.startsWith("Icon:", true)
+            if (!isPropUpdate) {
+                val prev = discoveredDevices[mac]
+                if (prev == null || isUnnamed(prev)) {
+                    discoveredDevices[mac] = rest
+                    changed = true
+                }
+            } else if (!discoveredDevices.containsKey(mac)) {
+                discoveredDevices[mac] = mac.replace(':', '-')
+                changed = true
+            }
+        }
+        if (changed) rebuildDeviceList()
+    }
+
+    private fun isUnnamed(name: String): Boolean {
+        val t = name.trim()
+        return t.isEmpty() ||
+            t.equals("(unknown)", ignoreCase = true) ||
+            Regex("""^[0-9A-Fa-f]{2}(?:-[0-9A-Fa-f]{2}){5}$""").matches(t)
+    }
+
+    private fun rebuildDeviceList() {
+        devicesBox.removeAllViews()
+        val showBle = showBleCb.isChecked
+        val filtered = discoveredDevices.entries.filter { (_, name) ->
+            showBle || !isUnnamed(name)
+        }
+        if (filtered.isEmpty()) {
+            devicesBox.addView(TextView(this).apply {
+                text = if (discoveredDevices.isEmpty()) {
+                    "Run 'Scan 6s' or 'Paired List' to populate devices."
+                } else {
+                    "Only unnamed/BLE devices found (check 'Show BLE' to view)."
+                }
+                textSize = 11.5f
+                setTextColor(Color.parseColor("#8B949E"))
+            })
+        } else {
+            filtered.forEach { (mac, name) ->
+                val row = TextView(this).apply {
+                    text = "$mac  $name"
+                    textSize = 11.5f
+                    typeface = Typeface.MONOSPACE
+                    setTextColor(Color.parseColor("#E6EDF3"))
+                    setPadding(GuiUi.dp(this@BluetoothctlGuiActivity, 4), GuiUi.dp(this@BluetoothctlGuiActivity, 6), GuiUi.dp(this@BluetoothctlGuiActivity, 4), GuiUi.dp(this@BluetoothctlGuiActivity, 6))
+                    setOnClickListener {
+                        macEt.setText(mac)
+                        setDeviceListOpen(false)
+                        GuiUi.appendLog(logSv, logTv, "[+] Selected target: $mac ($name)\n")
+                        sendCtl("info $mac")
+                    }
+                }
+                val div = View(this).apply {
+                    setBackgroundColor(Color.parseColor("#243040"))
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
+                }
+                devicesBox.addView(row)
+                devicesBox.addView(div)
+            }
+        }
+        updateDeviceHeader(filtered.size)
+    }
+
+    private fun toggleDeviceList() = setDeviceListOpen(devScroll.visibility != View.VISIBLE)
+
+    private fun setDeviceListOpen(open: Boolean) {
+        devScroll.visibility = if (open) View.VISIBLE else View.GONE
+        val showBle = showBleCb.isChecked
+        val count = discoveredDevices.entries.count { showBle || !isUnnamed(it.value) }
+        updateDeviceHeader(count)
+    }
+
+    private fun updateDeviceHeader(count: Int) {
+        val open = devScroll.visibility == View.VISIBLE
+        val arrow = if (open) "▾" else "▸"
+        val selected = macEt.text.toString().trim()
+        devHeader.text = if (selected.isNotEmpty() && !open) {
+            "$arrow Selected: $selected ($count shown — tap to change)"
+        } else {
+            "$arrow BlueZ Devices ($count) — tap a row to select"
+        }
+    }
+
     private fun runTimedScan(secs: Int) {
-        GuiUi.appendLog(logSv, logTv, "\n[*] Scanning BR/EDR + LE in bluetoothctl (${secs}s)...\n")
-        sendCtl("scan bredr")
+        val scanCmd = if (showBleCb.isChecked) "scan on" else "scan bredr"
+        val mode = if (showBleCb.isChecked) "Classic + BLE" else "Classic BR/EDR"
+        GuiUi.appendLog(logSv, logTv, "\n[*] Scanning $mode in bluetoothctl (${secs}s)...\n")
+        sendCtl(scanCmd)
         mainHandler.postDelayed({
             sendCtl("scan off")
             GuiUi.appendLog(logSv, logTv, "\n[*] Discovery paused.\n")
