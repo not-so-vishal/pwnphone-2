@@ -223,7 +223,7 @@ class BluetoothGuiActivity : AppCompatActivity() {
         ))
         attackBox.addView(btnRow(
             "L2Test" to "#2E7D32" to { withTargetMac { mac -> runAction("timeout 8 l2test -n ${GuiShell.shellQuote(mac)}", "Testing L2CAP link to $mac...") } },
-            "HFP Probe" to "#AD1457" to { withTargetMac { mac -> runAction("python3 /opt/pwnphone2/scripts/bt-hfp-probe.py ${GuiShell.shellQuote(mac)}", "Probing unauthenticated HFP SLC on $mac...") } },
+            "HFP Control" to "#AD1457" to { withTargetMac { mac -> showHfpControlDialog(mac) } },
             "bluetoothctl" to "#455A64" to {
                 startActivity(Intent(this, ConsoleActivity::class.java).apply {
                     putExtra(ConsoleActivity.EXTRA_TOOL_ID, "kali_shell")
@@ -306,6 +306,30 @@ class BluetoothGuiActivity : AppCompatActivity() {
                 topBtBtn.setBackgroundColor(Color.parseColor("#1976D2"))
             }
         }
+    }
+
+    private fun showHfpControlDialog(mac: String) {
+        val options = arrayOf(
+            "Check Device Capabilities (Plain English)",
+            "Test Ring / Call Alert (3 sec)",
+            "Set Speaker Volume: Max (15/15)",
+            "Set Speaker Volume: Medium (8/15)",
+            "Set Speaker Volume: Mute (0/15)"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("HFP Control ($mac)")
+            .setItems(options) { _, which ->
+                val qmac = GuiShell.shellQuote(mac)
+                when (which) {
+                    0 -> runAction("python3 /opt/pwnphone2/scripts/bt-hfp-probe.py $qmac", "Checking HFP capabilities on $mac...")
+                    1 -> runAction("python3 /opt/pwnphone2/scripts/bt-hfp-probe.py $qmac --ring 3", "Sending 3s Ring Alert to $mac...")
+                    2 -> runAction("python3 /opt/pwnphone2/scripts/bt-hfp-probe.py $qmac --vol 15", "Setting volume 15/15 on $mac...")
+                    3 -> runAction("python3 /opt/pwnphone2/scripts/bt-hfp-probe.py $qmac --vol 8", "Setting volume 8/15 on $mac...")
+                    4 -> runAction("python3 /opt/pwnphone2/scripts/bt-hfp-probe.py $qmac --vol 0", "Setting volume 0/15 on $mac...")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun stopActiveTool() {
