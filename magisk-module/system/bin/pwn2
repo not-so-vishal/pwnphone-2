@@ -12,13 +12,14 @@ NH_SCRIPTS=/data/data/com.offsec.nethunter/scripts
 export PATH=/system/bin:/system/xbin:/sbin:/vendor/bin:/data/adb/magisk
 
 ensure_chroot_mounts() {
-  if [ -x "$NH_SCRIPTS/bootkali_init" ]; then
+  if [ -x "$NH_SCRIPTS/bootkali_init" ] && ! grep -q " $CH/dev/pts " /proc/mounts 2>/dev/null; then
     sh "$NH_SCRIPTS/bootkali_init" >/dev/null 2>&1
   fi
-  [ -e "$CH/proc/self" ] || mount -t proc proc "$CH/proc" 2>/dev/null
-  [ -d "$CH/sys/class" ] || mount -t sysfs sysfs "$CH/sys" 2>/dev/null
-  [ -c "$CH/dev/urandom" ] || mount -o bind /dev "$CH/dev" 2>/dev/null
-  [ -d "$CH/system/bin" ] || mount -o bind /system "$CH/system" 2>/dev/null
+  grep -q " $CH/proc " /proc/mounts 2>/dev/null || mount -t proc proc "$CH/proc" 2>/dev/null
+  grep -q " $CH/sys " /proc/mounts 2>/dev/null || mount -t sysfs sysfs "$CH/sys" 2>/dev/null
+  grep -q " $CH/dev " /proc/mounts 2>/dev/null || mount -o bind /dev "$CH/dev" 2>/dev/null
+  grep -q " $CH/dev/pts " /proc/mounts 2>/dev/null || mount -t devpts -o rw,nosuid,noexec,relatime,mode=620,ptmxmode=666 devpts "$CH/dev/pts" 2>/dev/null
+  grep -q " $CH/system " /proc/mounts 2>/dev/null || mount -o bind /system "$CH/system" 2>/dev/null
 }
 
 run_kali() {

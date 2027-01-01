@@ -17,7 +17,11 @@ if len(sys.argv) < 2:
 ROWS = int(os.environ.get("PWN2_ROWS", "34"))
 COLS = int(os.environ.get("PWN2_COLS", "58"))
 
-master_fd, slave_fd = pty.openpty()
+try:
+    master_fd, slave_fd = pty.openpty()
+except OSError:
+    os.execvp(sys.argv[1], sys.argv[1:])
+
 fcntl.ioctl(slave_fd, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
 
 pid = os.fork()

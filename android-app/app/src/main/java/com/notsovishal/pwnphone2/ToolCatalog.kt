@@ -163,10 +163,13 @@ object ToolCatalog {
               exec /system/bin/pwn2 run '$script'
             else
               CH=/data/local/nhsystem/kali-arm64
-              [ -x /data/data/com.offsec.nethunter/scripts/bootkali_init ] && sh /data/data/com.offsec.nethunter/scripts/bootkali_init >/dev/null 2>&1
-              [ -c "${'$'}CH/dev/urandom" ] || mount -o bind /dev "${'$'}CH/dev" 2>/dev/null
-              [ -e "${'$'}CH/proc/self" ] || mount -t proc proc "${'$'}CH/proc" 2>/dev/null
-              [ -d "${'$'}CH/sys/class" ] || mount -t sysfs sysfs "${'$'}CH/sys" 2>/dev/null
+              if [ -x /data/data/com.offsec.nethunter/scripts/bootkali_init ] && ! grep -q " ${'$'}CH/dev/pts " /proc/mounts 2>/dev/null; then
+                sh /data/data/com.offsec.nethunter/scripts/bootkali_init >/dev/null 2>&1
+              fi
+              grep -q " ${'$'}CH/dev " /proc/mounts 2>/dev/null || mount -o bind /dev "${'$'}CH/dev" 2>/dev/null
+              grep -q " ${'$'}CH/dev/pts " /proc/mounts 2>/dev/null || mount -t devpts -o rw,nosuid,noexec,relatime,mode=620,ptmxmode=666 devpts "${'$'}CH/dev/pts" 2>/dev/null
+              grep -q " ${'$'}CH/proc " /proc/mounts 2>/dev/null || mount -t proc proc "${'$'}CH/proc" 2>/dev/null
+              grep -q " ${'$'}CH/sys " /proc/mounts 2>/dev/null || mount -t sysfs sysfs "${'$'}CH/sys" 2>/dev/null
               unset LD_PRELOAD
               if [ -x "${'$'}CH/usr/bin/python3" ] && [ -f "${'$'}CH/opt/pwnphone2/scripts/lib/pty_run.py" ]; then
                 exec chroot "${'$'}CH" /usr/bin/env HOME=/root TERM=xterm-256color PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /usr/bin/python3 /opt/pwnphone2/scripts/lib/pty_run.py "/opt/pwnphone2/scripts/$script"
