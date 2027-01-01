@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.PwnPhone2" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/pwn_green</item>
+        <item name="colorOnPrimary">@color/pwn_bg</item>
+        <item name="colorSecondary">@color/pwn_cyan</item>
+        <item name="android:windowBackground">@color/pwn_bg</item>
+        <item name="android:statusBarColor">@color/pwn_bg</item>
+        <item name="android:navigationBarColor">@color/pwn_bg</item>
+    </style>
+</resources>

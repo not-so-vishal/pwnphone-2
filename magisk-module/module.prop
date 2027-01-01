@@ -1,0 +1,6 @@
+id=pwnphone2_raphael
+name=Pwn Phone 2 — Kali Suite & Hardware Controller (raphael)
+version=v1.0.0
+versionCode=100
+author=not-so-vishal
+description=Pwn Phone 2 suite for Redmi K20 Pro (raphael/raphaelin) on RockzzZ v1: installs /opt/pwnphone2/scripts into Kali chroot, /system/bin/pwn2 CLI & emergency radio recovery (pwn2 stop-all), and integrates with the Pwn Phone 2 Launcher app.

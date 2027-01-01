@@ -1,0 +1,9 @@
+<resources>
+    <color name="pwn_bg">#0B0F14</color>
+    <color name="pwn_surface">#141B24</color>
+    <color name="pwn_green">#00E676</color>
+    <color name="pwn_cyan">#00B0FF</color>
+    <color name="pwn_red">#FF5252</color>
+    <color name="pwn_text">#E6EDF3</color>
+    <color name="pwn_muted">#8B949E</color>
+</resources>

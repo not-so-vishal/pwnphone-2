@@ -1,0 +1,103 @@
+#!/system/bin/sh
+# pwn2: Android-side CLI & Kali chroot runner for Pwn Phone 2
+# Usage:
+#   pwn2 status [--json]
+#   pwn2 list
+#   pwn2 run <script_basename>
+#   pwn2 stop-all
+
+CH=/data/local/nhsystem/kali-arm64
+SCRIPTS="$CH/opt/pwnphone2/scripts"
+NH_SCRIPTS=/data/data/com.offsec.nethunter/scripts
+export PATH=/system/bin:/system/xbin:/sbin:/vendor/bin:/data/adb/magisk
+
+ensure_chroot_mounts() {
+  if [ -x "$NH_SCRIPTS/bootkali_init" ]; then
+    sh "$NH_SCRIPTS/bootkali_init" >/dev/null 2>&1
+    return 0
+  fi
+  for pair in "proc:$CH/proc:proc" "sysfs:$CH/sys:sysfs"; do
+    t="${pair##*:}"
+    if ! grep -q " $t " /proc/mounts 2>/dev/null; then
+      fstype="${pair%%:*}"
+      mount -t "$fstype" "$fstype" "$t" 2>/dev/null
+    fi
+  done
+  for b in "/dev:$CH/dev" "/system:$CH/system"; do
+    src="${b%%:*}"
+    dst="${b##*:}"
+    if ! grep -q " $dst " /proc/mounts 2>/dev/null; then
+      mount -o bind "$src" "$dst" 2>/dev/null
+    fi
+  done
+}
+
+run_kali() {
+  ensure_chroot_mounts
+  unset LD_PRELOAD
+  exec chroot "$CH" /usr/bin/env \
+    HOME=/root TERM="${TERM:-xterm-256color}" \
+    PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    "$@"
+}
+
+emergency_restore() {
+  echo "[!] Running Pwn Phone 2 emergency hardware restore..."
+  pkill -f "/tmp/pwn2_hostapd.conf" 2>/dev/null
+  pkill -f "/tmp/pwn2_dnsmasq.conf" 2>/dev/null
+  pkill -f airodump-ng 2>/dev/null
+  pkill -f wifite 2>/dev/null
+  pkill -f kismet 2>/dev/null
+
+  # Restore Wi-Fi from monitor/AP mode if needed
+  if [ "$(cat /sys/class/net/wlan0/type 2>/dev/null)" = "803" ] || [ "$(cat /sys/module/wlan/parameters/con_mode 2>/dev/null)" = "4" ]; then
+    ip link set wlan0 down 2>/dev/null
+    echo 0 > /sys/module/wlan/parameters/con_mode 2>/dev/null
+    ip link set wlan0 up 2>/dev/null
+  fi
+  ip addr flush dev wlan0 2>/dev/null
+  svc wifi enable 2>/dev/null
+
+  # Restore Android Bluetooth if nh-bt-stop helper exists
+  if [ -f /data/adb/modules/nh_raphael_extras/nh-bt-stop.sh ]; then
+    sh /data/adb/modules/nh_raphael_extras/nh-bt-stop.sh >/dev/null 2>&1
+  elif [ -f /data/local/tmp/nh-bt-stop.sh ]; then
+    sh /data/local/tmp/nh-bt-stop.sh >/dev/null 2>&1
+  fi
+
+  # Restore stock USB gadget (g1) if HID gadget (g2) is bound
+  if [ -c /dev/hidg0 ] && [ -f "$NH_SCRIPTS/usbarsenal" ]; then
+    sh "$NH_SCRIPTS/usbarsenal" reset >/dev/null 2>&1
+  fi
+  echo "[+] Hardware state restored (Wi-Fi / BT / USB)."
+}
+
+case "$1" in
+  status)
+    shift
+    if [ -x "$SCRIPTS/pwn2-status.sh" ]; then
+      exec /system/bin/sh "$SCRIPTS/pwn2-status.sh" "$@"
+    fi
+    echo "error: $SCRIPTS/pwn2-status.sh missing" >&2
+    exit 1
+    ;;
+  list)
+    ls "$SCRIPTS"/*.sh 2>/dev/null | sed 's#.*/##'
+    ;;
+  run)
+    SCRIPT="$2"
+    [ -n "$SCRIPT" ] || { echo "usage: pwn2 run <script.sh>" >&2; exit 2; }
+    case "$SCRIPT" in
+      */*|..*) echo "invalid script name" >&2; exit 2 ;;
+    esac
+    [ -x "$SCRIPTS/$SCRIPT" ] || { echo "missing: $SCRIPTS/$SCRIPT" >&2; exit 1; }
+    run_kali "/opt/pwnphone2/scripts/$SCRIPT"
+    ;;
+  stop-all)
+    emergency_restore
+    ;;
+  *)
+    echo "usage: pwn2 {status [--json]|list|run <script.sh>|stop-all}"
+    exit 2
+    ;;
+esac
