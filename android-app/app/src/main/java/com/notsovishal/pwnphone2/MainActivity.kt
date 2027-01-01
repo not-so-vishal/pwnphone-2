@@ -337,11 +337,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun launchTool(tool: PwnTool) {
-        val intent = Intent(this, ConsoleActivity::class.java).apply {
+    private fun intentForTool(tool: PwnTool): Intent {
+        val targetClass: Class<*> = when (tool.id) {
+            "evilap" -> EvilApGuiActivity::class.java
+            "wifi_mon" -> WifiMonitorGuiActivity::class.java
+            "bt_suite" -> BluetoothGuiActivity::class.java
+            "usb_hid" -> UsbHidGuiActivity::class.java
+            "car_can" -> CarCanGuiActivity::class.java
+            "net_recon" -> NetReconGuiActivity::class.java
+            else -> ConsoleActivity::class.java
+        }
+        return Intent(this, targetClass).apply {
             putExtra(ConsoleActivity.EXTRA_TOOL_ID, tool.id)
         }
-        startActivity(intent)
+    }
+
+    private fun launchTool(tool: PwnTool) {
+        startActivity(intentForTool(tool))
     }
 
     private fun pinShortcut(tool: PwnTool) {
@@ -349,9 +361,8 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Home-screen pinning not supported by launcher.", Toast.LENGTH_SHORT).show()
             return
         }
-        val launchIntent = Intent(this, ConsoleActivity::class.java).apply {
+        val launchIntent = intentForTool(tool).apply {
             action = Intent.ACTION_VIEW
-            putExtra(ConsoleActivity.EXTRA_TOOL_ID, tool.id)
         }
         val shortcut = ShortcutInfoCompat.Builder(this, "pwn2_${tool.id}")
             .setShortLabel(tool.title)
