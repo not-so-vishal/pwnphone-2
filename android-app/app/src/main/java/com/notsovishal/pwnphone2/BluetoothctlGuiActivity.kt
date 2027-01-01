@@ -9,7 +9,6 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import com.google.android.material.button.MaterialButton
@@ -28,9 +27,15 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
     private var discOn = false
     private var pairOn = false
     private val seenMacs = HashSet<String>()
+    private lateinit var btAudio: BtAudioHelper
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        btAudio = BtAudioHelper(
+            this,
+            onLog = { msg -> GuiUi.appendLog(logSv, logTv, msg) },
+            onRunChroot = { cmd, banner -> runOneShot(cmd, banner) }
+        )
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         val root = LinearLayout(this).apply {
@@ -99,7 +104,7 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
                 val flag = if (pairOn) "on" else "off"
                 sendCtl("pairable $flag", "Setting pairable $flag...")
             },
-            "Speak TTS" to "#8E24AA" to { showSpeakDialog() },
+            "BT Audio" to "#8E24AA" to { btAudio.showDialog() },
             "Audio Sink" to "#00695C" to { runOneShot("/opt/pwnphone2/scripts/bt-audio-up.sh --status", "Checking PipeWire Bluetooth audio sinks...") }
         ))
 
@@ -202,25 +207,6 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
             onChunk = { GuiUi.appendLog(logSv, logTv, it) },
             onExit = { rc -> GuiUi.appendLog(logSv, logTv, "[*] Done (rc=$rc).\n") }
         )
-    }
-
-    private fun showSpeakDialog() {
-        val input = EditText(this).apply {
-            setText("Hello from Pwn Phone 2")
-            hint = "Text to speak on connected BT speaker"
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Speak to Bluetooth Speaker (TTS)")
-            .setMessage("Make sure the speaker is Connected first:")
-            .setView(input)
-            .setPositiveButton("Speak") { _, _ ->
-                val txt = input.text.toString().trim()
-                if (txt.isNotEmpty()) {
-                    runOneShot("/opt/pwnphone2/scripts/bt-audio-up.sh --speak ${GuiShell.shellQuote(txt)}", "Speaking: $txt")
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 
     override fun onDestroy() {

@@ -17,8 +17,19 @@ start_audio_daemons() {
 start_audio_daemons
 
 case "$1" in
+  --demo)
+    pkill -x pw-play 2>/dev/null || true
+    pkill -x espeak 2>/dev/null || true
+    echo "[*] Running Bluetooth audio demo (chime + TTS)..."
+    if command -v sox >/dev/null 2>&1; then
+      sox -n -r 44100 -c 2 -t wav - synth 0.18 sine 660 : synth 0.22 sine 880 2>/dev/null | pw-play - || true
+    fi
+    espeak --stdout "Pwn Phone 2 Bluetooth audio test successful" | pw-play -
+    ;;
   --speak)
     shift
+    pkill -x pw-play 2>/dev/null || true
+    pkill -x espeak 2>/dev/null || true
     TEXT="${*:-Hello from Pwn Phone 2}"
     echo "[*] Speaking to default Bluetooth sink: $TEXT"
     espeak --stdout "$TEXT" | pw-play -
@@ -27,8 +38,15 @@ case "$1" in
     shift
     FILE="$1"
     [ -f "$FILE" ] || { echo "[!] File not found: $FILE"; exit 1; }
-    echo "[*] Playing $FILE..."
+    pkill -x pw-play 2>/dev/null || true
+    pkill -x espeak 2>/dev/null || true
+    echo "[*] Playing $FILE on default Bluetooth sink..."
     pw-play "$FILE"
+    ;;
+  --stop)
+    pkill -x pw-play 2>/dev/null || true
+    pkill -x espeak 2>/dev/null || true
+    echo "[*] Stopped Bluetooth audio playback."
     ;;
   --vol)
     shift

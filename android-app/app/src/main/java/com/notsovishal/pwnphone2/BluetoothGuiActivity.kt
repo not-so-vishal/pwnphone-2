@@ -36,9 +36,15 @@ class BluetoothGuiActivity : AppCompatActivity() {
     private var kaliBtActive = false
     private var isScanning = false
     private var scanSeconds = 10
+    private lateinit var btAudio: BtAudioHelper
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        btAudio = BtAudioHelper(
+            this,
+            onLog = { msg -> log(msg) },
+            onRunChroot = { cmd, banner -> runAction(cmd, banner) }
+        )
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         val root = LinearLayout(this).apply {
@@ -229,6 +235,11 @@ class BluetoothGuiActivity : AppCompatActivity() {
                     putExtra(BluetoothctlGuiActivity.EXTRA_MAC, macEt.text.toString().trim())
                 })
             }
+        ))
+        attackBox.addView(btnRow(
+            "BT Audio" to "#8E24AA" to { btAudio.showDialog() },
+            "Sink Status" to "#00695C" to { runAction("/opt/pwnphone2/scripts/bt-audio-up.sh --status", "Checking PipeWire Bluetooth audio sinks...") },
+            "Stop Audio" to "#C62828" to { runAction("/opt/pwnphone2/scripts/bt-audio-up.sh --stop", "Stopping Bluetooth audio playback...") }
         ))
         root.addView(attackBox)
 
