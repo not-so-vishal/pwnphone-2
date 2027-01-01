@@ -79,21 +79,25 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
         ))
 
         root.addView(btnRow(
-            "Paired List" to "#37474F" to { runBtCtl("devices", "Listing BlueZ devices...") },
+            "Scan 6s" to "#00838F" to { runBtCtlRaw("--timeout 6 scan on", "Scanning via BlueZ (6s)...") },
+            "Paired List" to "#37474F" to { runBtCtlRaw("-- devices", "Listing BlueZ devices...") },
             "Discoverable" to "#455A64" to {
                 discOn = !discOn
                 val flag = if (discOn) "on" else "off"
-                runBtCtl("discoverable $flag", "Setting discoverable $flag...")
-            },
+                runBtCtlRaw("-- discoverable $flag", "Setting discoverable $flag...")
+            }
+        ))
+
+        root.addView(btnRow(
             "Pairable" to "#455A64" to {
                 pairOn = !pairOn
                 val flag = if (pairOn) "on" else "off"
-                runBtCtl("pairable $flag", "Setting pairable $flag...")
+                runBtCtlRaw("-- pairable $flag", "Setting pairable $flag...")
             }
         ))
 
         setContentView(root)
-        runBtCtl("devices", "Checking BlueZ devices...")
+        runBtCtlRaw("-- devices", "Checking BlueZ devices...")
     }
 
     private fun btnRow(vararg items: Pair<Pair<String, String>, () -> Unit>): LinearLayout {
@@ -130,10 +134,25 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
         block(mac)
     }
 
+    private fun runBtCtlRaw(args: String, banner: String) {
+        activeProc?.stop()
+        GuiUi.appendLog(logSv, logTv, "\n[*] $banner\n")
+        val cmd = "timeout 18 bluetoothctl $args 2>&1"
+        activeProc = GuiShell.startRootStream(
+            GuiShell.chrootCmd(cmd),
+            onChunk = { GuiUi.appendLog(logSv, logTv, it) },
+            onExit = { rc -> GuiUi.appendLog(logSv, logTv, "\n[*] Done (rc=$rc).\n") }
+        )
+    }
+
     private fun runBtCtl(subCmd: String, banner: String) {
         activeProc?.stop()
         GuiUi.appendLog(logSv, logTv, "\n[*] $banner\n")
-        val cmd = "timeout 15 bluetoothctl -- $subCmd 2>&1 || printf '%s\\n' ${GuiShell.shellQuote(subCmd)} | timeout 15 bluetoothctl 2>&1"
+        val mac = macEt.text.toString().trim()
+        val ensureDisc = if (mac.isNotEmpty()) {
+            "if ! bluetoothctl -- info ${GuiShell.shellQuote(mac)} 2>/dev/null | grep -qE 'Name:|Alias:|Paired:'; then echo '[*] Discovering $mac in BlueZ (5s)...'; bluetoothctl --timeout 5 scan on >/dev/null 2>&1; fi; "
+        } else ""
+        val cmd = "${ensureDisc}timeout 15 bluetoothctl -- $subCmd 2>&1 || printf '%s\\n' ${GuiShell.shellQuote(subCmd)} | timeout 15 bluetoothctl 2>&1"
         activeProc = GuiShell.startRootStream(
             GuiShell.chrootCmd(cmd),
             onChunk = { GuiUi.appendLog(logSv, logTv, it) },

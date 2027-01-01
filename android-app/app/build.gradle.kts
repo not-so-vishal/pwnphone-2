@@ -11,8 +11,8 @@ android {
         applicationId = "com.notsovishal.pwnphone2"
         minSdk = 28
         targetSdk = 35
-        versionCode = 13
-        versionName = "2.0.8"
+        versionCode = 14
+        versionName = "2.0.9"
     }
 
     buildTypes {
