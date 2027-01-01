@@ -12,6 +12,8 @@ import android.provider.OpenableColumns
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -100,6 +102,52 @@ class BtAudioHelper(
             )
         })
 
+        val volTv = TextView(activity).apply {
+            text = "Volume: --%"
+            textSize = 13f
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = GuiUi.dp(activity, 10) }
+        }
+        container.addView(volTv)
+
+        val volBar = SeekBar(activity).apply {
+            max = 100
+            progress = 50
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = GuiUi.dp(activity, 2) }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                    volTv.text = "Volume: $progress%"
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {
+                    val pct = sb?.progress ?: return
+                    GuiShell.runRootCapture(
+                        GuiShell.chrootCmd("/opt/pwnphone2/scripts/bt-audio-up.sh --vol $pct")
+                    ) { _, out ->
+                        onLog("\n[*] Set BT volume to $pct%: ${out.trim()}\n")
+                    }
+                }
+            })
+        }
+        container.addView(volBar)
+
+        // Load current PipeWire sink volume into the slider
+        GuiShell.runRootCapture(
+            GuiShell.chrootCmd("XDG_RUNTIME_DIR=/tmp/pw-runtime DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null")
+        ) { rc, out ->
+            if (rc == 0) {
+                val m = Regex("""Volume:\s*([0-9.]+)""").find(out)
+                val pct = ((m?.groupValues?.get(1)?.toFloatOrNull() ?: 0.5f) * 100f).toInt().coerceIn(0, 100)
+                volBar.progress = pct
+                volTv.text = "Volume: $pct%"
+            }
+        }
+
         val ctrlRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -110,9 +158,6 @@ class BtAudioHelper(
         val ctrls = listOf(
             Triple("Sink Status", "#00695C") {
                 onRunChroot("/opt/pwnphone2/scripts/bt-audio-up.sh --status", "Checking PipeWire Bluetooth audio sinks...")
-            },
-            Triple("Vol 60%", "#455A64") {
-                onRunChroot("/opt/pwnphone2/scripts/bt-audio-up.sh --vol 60", "Setting BT sink volume to 60%...")
             },
             Triple("Stop Audio", "#C62828") {
                 onRunChroot("/opt/pwnphone2/scripts/bt-audio-up.sh --stop", "Stopping Bluetooth audio playback...")
