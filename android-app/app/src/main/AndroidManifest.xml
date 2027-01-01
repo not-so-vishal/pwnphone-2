@@ -30,6 +30,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".BluetoothctlGuiActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".EvilApGuiActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize" />

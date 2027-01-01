@@ -213,7 +213,7 @@ class BluetoothGuiActivity : AppCompatActivity() {
         }
         attackBox.addView(btnRow(
             "btmon Sniff" to "#00838F" to { runAction("btmon", "Sniffing live HCI frames (tap Stop to end)...") },
-            "Bluelog" to "#EF6C00" to { runAction("mkdir -p /opt/pwnphone2/captures && bluelog -i hci0 -o /opt/pwnphone2/captures/bluelog-\$(date +%s).log", "Running Bluelog passive survey...") },
+            "Bluelog" to "#EF6C00" to { runAction("bluelog -k 2>/dev/null || true; rm -f /tmp/bluelog.pid; mkdir -p /opt/pwnphone2/captures && bluelog -i hci0 -o /opt/pwnphone2/captures/bluelog-\$(date +%s).log", "Running Bluelog passive survey...") },
             "Hidden Scan" to "#4E342E" to { runAction("timeout 20 fang -r 00:00:00:00:00:00-FF:FF:FF:FF:FF:FF 2>&1 || fang -h", "Scanning hidden Classic BT (fang)...") }
         ))
         attackBox.addView(btnRow(
@@ -225,8 +225,8 @@ class BluetoothGuiActivity : AppCompatActivity() {
             "L2Test" to "#2E7D32" to { withTargetMac { mac -> runAction("timeout 8 l2test -n ${GuiShell.shellQuote(mac)}", "Testing L2CAP link to $mac...") } },
             "HFP Control" to "#AD1457" to { withTargetMac { mac -> showHfpControlDialog(mac) } },
             "bluetoothctl" to "#455A64" to {
-                startActivity(Intent(this, ConsoleActivity::class.java).apply {
-                    putExtra(ConsoleActivity.EXTRA_TOOL_ID, "kali_shell")
+                startActivity(Intent(this, BluetoothctlGuiActivity::class.java).apply {
+                    putExtra(BluetoothctlGuiActivity.EXTRA_MAC, macEt.text.toString().trim())
                 })
             }
         ))
@@ -338,7 +338,7 @@ class BluetoothGuiActivity : AppCompatActivity() {
             stopScan()
             return
         }
-        GuiShell.runRootCapture("pkill -f btmon 2>/dev/null; pkill -f bluelog 2>/dev/null; pkill -f bettercap 2>/dev/null; pkill -f l2ping 2>/dev/null; pkill -f fang 2>/dev/null || true") { _, _ ->
+        GuiShell.runRootCapture("chroot /data/local/nhsystem/kali-arm64 /usr/local/sbin/bluelog -k >/dev/null 2>&1 || true; pkill -x btmon 2>/dev/null; pkill -x bluelog 2>/dev/null; pkill -x bettercap 2>/dev/null; pkill -x l2ping 2>/dev/null; pkill -x fang 2>/dev/null; rm -f /data/local/nhsystem/kali-arm64/tmp/bluelog.pid || true") { _, _ ->
             log("\n[*] Active BT command stopped.\n")
             refreshStatus()
         }
