@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import com.google.android.material.button.MaterialButton
@@ -98,7 +99,8 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
                 val flag = if (pairOn) "on" else "off"
                 sendCtl("pairable $flag", "Setting pairable $flag...")
             },
-            "Confirm (yes)" to "#558B2F" to { sendCtl("yes", "Sending confirmation 'yes'...") }
+            "Speak TTS" to "#8E24AA" to { showSpeakDialog() },
+            "Audio Sink" to "#00695C" to { runOneShot("/opt/pwnphone2/scripts/bt-audio-up.sh --status", "Checking PipeWire Bluetooth audio sinks...") }
         ))
 
         setContentView(root)
@@ -106,8 +108,8 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
     }
 
     private fun startPersistentSession() {
-        GuiUi.appendLog(logSv, logTv, "[*] Starting persistent bluetoothctl session...\n")
-        val cmd = "command -v bt-on >/dev/null && [ ! -e /sys/class/bluetooth/hci0 ] && bt-on; exec bluetoothctl"
+        GuiUi.appendLog(logSv, logTv, "[*] Starting BlueZ + PipeWire Bluetooth audio...\n")
+        val cmd = "/opt/pwnphone2/scripts/bt-audio-up.sh >/dev/null 2>&1; exec bluetoothctl"
         btctlProc = GuiShell.startRootStream(
             GuiShell.chrootCmd(cmd),
             onChunk = { chunk ->
@@ -191,6 +193,34 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
     private fun sendCtl(cmd: String, banner: String? = null) {
         if (banner != null) GuiUi.appendLog(logSv, logTv, "\n[*] $banner\n")
         btctlProc?.sendLine(cmd)
+    }
+
+    private fun runOneShot(cmd: String, banner: String) {
+        GuiUi.appendLog(logSv, logTv, "\n[*] $banner\n")
+        GuiShell.startRootStream(
+            GuiShell.chrootCmd(cmd),
+            onChunk = { GuiUi.appendLog(logSv, logTv, it) },
+            onExit = { rc -> GuiUi.appendLog(logSv, logTv, "[*] Done (rc=$rc).\n") }
+        )
+    }
+
+    private fun showSpeakDialog() {
+        val input = EditText(this).apply {
+            setText("Hello from Pwn Phone 2")
+            hint = "Text to speak on connected BT speaker"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Speak to Bluetooth Speaker (TTS)")
+            .setMessage("Make sure the speaker is Connected first:")
+            .setView(input)
+            .setPositiveButton("Speak") { _, _ ->
+                val txt = input.text.toString().trim()
+                if (txt.isNotEmpty()) {
+                    runOneShot("/opt/pwnphone2/scripts/bt-audio-up.sh --speak ${GuiShell.shellQuote(txt)}", "Speaking: $txt")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     override fun onDestroy() {
