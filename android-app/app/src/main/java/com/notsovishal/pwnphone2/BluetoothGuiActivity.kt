@@ -463,12 +463,25 @@ class BluetoothGuiActivity : AppCompatActivity() {
         val macRegex = Regex("([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})\\s+(.*)")
         val showBle = showBleCb.isChecked
         val seen = LinkedHashMap<String, String>()
-        output.lineSequence().forEach { line ->
-            val m = macRegex.find(line.trim())
+        var inBleSection = false
+        output.lineSequence().forEach { raw ->
+            val line = raw.trim()
+            if (line.startsWith("--- BLE devices", ignoreCase = true)) {
+                inBleSection = true
+                return@forEach
+            }
+            if (line.startsWith("--- Classic devices", ignoreCase = true)) {
+                inBleSection = false
+                return@forEach
+            }
+            val m = macRegex.find(line)
             if (m != null) {
                 val mac = m.groupValues[1].uppercase()
                 val info = m.groupValues[2].trim()
-                val isBleClutter = info.contains("[LE]", true) ||
+                val isBleClutter = inBleSection ||
+                    info.contains("(Random)", true) ||
+                    info.contains("(Public)", true) ||
+                    info.contains("[LE]", true) ||
                     info.contains("BLE", true) ||
                     info.contains("(unknown)", true) ||
                     info.isBlank()
