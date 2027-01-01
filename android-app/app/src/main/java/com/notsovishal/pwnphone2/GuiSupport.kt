@@ -147,6 +147,7 @@ object GuiUi {
         title: String,
         actionLabel: String,
         onClear: (() -> Unit)? = null,
+        onActionBtnCreated: ((MaterialButton) -> Unit)? = null,
         onAction: () -> Unit
     ): LinearLayout {
         val row = LinearLayout(ctx).apply {
@@ -188,6 +189,7 @@ object GuiUi {
             setTextColor(Color.WHITE)
             setOnClickListener { onAction() }
         }
+        onActionBtnCreated?.invoke(btn)
         row.addView(btn)
         return row
     }

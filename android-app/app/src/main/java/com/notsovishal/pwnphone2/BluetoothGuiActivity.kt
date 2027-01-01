@@ -4,12 +4,14 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import com.google.android.material.button.MaterialButton
@@ -27,8 +29,13 @@ class BluetoothGuiActivity : AppCompatActivity() {
     private lateinit var logTv: TextView
     private lateinit var reconBox: LinearLayout
     private lateinit var attackBox: LinearLayout
+    private lateinit var topBtBtn: MaterialButton
+    private lateinit var scanBtn: MaterialButton
     private var activeProc: GuiShell.ProcessHandle? = null
     private var deviceCount = 0
+    private var kaliBtActive = false
+    private var isScanning = false
+    private var scanSeconds = 10
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,11 +50,19 @@ class BluetoothGuiActivity : AppCompatActivity() {
         root.addView(GuiUi.topBar(
             this,
             "Bluetooth (WCN3990)",
-            "BT Off",
+            "BT: Normal",
             onClear = { logTv.text = "" },
+            onActionBtnCreated = { btn ->
+                topBtBtn = btn
+                topBtBtn.setBackgroundColor(Color.parseColor("#1976D2"))
+            },
             onAction = {
                 activeProc?.stop()
-                runAction("bt-off", "Stopping Kali BT & restoring Android Bluetooth...")
+                if (kaliBtActive) {
+                    runAction("bt-off", "Stopping Kali BT & restoring Android Bluetooth...")
+                } else {
+                    runAction("bt-on", "Starting Kali WCN3990 hci0...")
+                }
             }
         ))
 
@@ -160,11 +175,25 @@ class BluetoothGuiActivity : AppCompatActivity() {
 
         // Tab 1: Recon & Info
         reconBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        reconBox.addView(btnRow(
-            "BT On" to "#00897B" to { runAction("bt-on", "Starting WCN3990 hci0...") },
-            "Scan 8s" to "#1976D2" to { runScan() },
-            "Auto-Start" to "#455A64" to { runAction("bt-auto", "Toggling lazy auto-start...") }
-        ))
+        val reconRow1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = GuiUi.dp(this@BluetoothGuiActivity, 5) }
+        }
+        reconRow1.addView(actionBtn("BT On", "#00897B") { runAction("bt-on", "Starting WCN3990 hci0...") })
+        scanBtn = actionBtn("Scan (10s)", "#1976D2") {
+            if (isScanning) stopScan() else runScan(scanSeconds)
+        }.apply {
+            setOnLongClickListener {
+                showScanTimerDialog()
+                true
+            }
+        }
+        reconRow1.addView(scanBtn)
+        reconRow1.addView(actionBtn("Auto-Start", "#455A64") { runAction("bt-auto", "Toggling lazy auto-start...") })
+        reconBox.addView(reconRow1)
         reconBox.addView(btnRow(
             "L2Ping" to "#00897B" to { withTargetMac { mac -> runAction("l2ping -c 5 ${GuiShell.shellQuote(mac)}", "Pinging $mac...") } },
             "SDP Browse" to "#1565C0" to { withTargetMac { mac -> runAction("sdptool browse ${GuiShell.shellQuote(mac)}", "Browsing SDP on $mac...") } },
@@ -266,12 +295,25 @@ class BluetoothGuiActivity : AppCompatActivity() {
 
     private fun refreshStatus() {
         GuiShell.runRootCapture(GuiShell.chrootCmd("bt-status")) { _, out ->
-            statusTv.text = out.trim().ifEmpty { "bt-status unavailable" }
+            val clean = out.trim().ifEmpty { "bt-status unavailable" }
+            statusTv.text = clean
+            kaliBtActive = clean.contains("hci0: UP") || clean.contains("hci0: UP RUNNING")
+            if (kaliBtActive) {
+                topBtBtn.text = "BT Off (hci0)"
+                topBtBtn.setBackgroundColor(Color.parseColor("#C62828"))
+            } else {
+                topBtBtn.text = "BT: Normal"
+                topBtBtn.setBackgroundColor(Color.parseColor("#1976D2"))
+            }
         }
     }
 
     private fun stopActiveTool() {
         activeProc?.stop()
+        if (isScanning) {
+            stopScan()
+            return
+        }
         GuiShell.runRootCapture("pkill -f btmon 2>/dev/null; pkill -f bluelog 2>/dev/null; pkill -f bettercap 2>/dev/null; pkill -f l2ping 2>/dev/null; pkill -f fang 2>/dev/null || true") { _, _ ->
             log("\n[*] Active BT command stopped.\n")
             refreshStatus()
@@ -291,17 +333,72 @@ class BluetoothGuiActivity : AppCompatActivity() {
         )
     }
 
-    private fun runScan() {
+    private fun showScanTimerDialog() {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(scanSeconds.toString())
+            hint = "Seconds (0 = until Stop Scan)"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Scan Timer (seconds)")
+            .setMessage("Enter scan duration in seconds (default 10s, or 0 for continuous until Stop):")
+            .setView(input)
+            .setPositiveButton("Save & Scan") { _, _ ->
+                val v = input.text.toString().trim().toIntOrNull()
+                if (v != null && v >= 0) {
+                    scanSeconds = v
+                    updateScanBtnLabel()
+                    if (!isScanning) runScan(scanSeconds)
+                }
+            }
+            .setNeutralButton("Save Only") { _, _ ->
+                val v = input.text.toString().trim().toIntOrNull()
+                if (v != null && v >= 0) {
+                    scanSeconds = v
+                    updateScanBtnLabel()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun updateScanBtnLabel() {
+        if (isScanning) {
+            scanBtn.text = "Stop Scan"
+            scanBtn.setBackgroundColor(Color.parseColor("#D84315"))
+        } else {
+            scanBtn.text = if (scanSeconds == 0) "Scan (∞)" else "Scan (${scanSeconds}s)"
+            scanBtn.setBackgroundColor(Color.parseColor("#1976D2"))
+        }
+    }
+
+    private fun stopScan() {
+        log("\n[!] Stopping Bluetooth scan...\n")
         activeProc?.stop()
-        log("\n[*] Scanning BLE + Classic (8s)...\n")
+        GuiShell.runRootCapture("pkill -f nh-bt-scan 2>/dev/null; pkill -f 'hcitool' 2>/dev/null; pkill -f 'bluetoothctl' 2>/dev/null || true") { _, _ ->
+            isScanning = false
+            updateScanBtnLabel()
+            refreshStatus()
+        }
+    }
+
+    private fun runScan(secs: Int) {
+        activeProc?.stop()
+        val effectiveSecs = if (secs <= 0) 300 else secs
+        val label = if (secs <= 0) "continuous (tap Stop Scan anytime)" else "${secs}s (tap again to stop)"
+        log("\n[*] Scanning BLE + Classic ($label)...\n")
+        isScanning = true
+        updateScanBtnLabel()
         val collected = StringBuilder()
         activeProc = GuiShell.startRootStream(
-            GuiShell.chrootCmd("bt-scan 8"),
+            GuiShell.chrootCmd("bt-scan $effectiveSecs"),
             onChunk = { chunk ->
                 collected.append(chunk)
                 log(chunk)
             },
             onExit = { rc ->
+                isScanning = false
+                updateScanBtnLabel()
                 log("[*] Scan finished (rc=$rc).\n")
                 parseAndPopulateDevices(collected.toString())
                 refreshStatus()
