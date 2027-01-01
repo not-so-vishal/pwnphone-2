@@ -24,7 +24,7 @@ class ConsoleActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_TOOL_ID = "extra_tool_id"
-        private val ANSI_REGEX = Regex("\u001B\\[[;?0-9]*[a-zA-Z]|\u001B\\][^\u0007]*\u0007|\u001B\\([AB012]")
+        private val ANSI_REGEX = Regex("\u001B\\[[;?0-9]*[a-zA-Z]|\u001B\\][^\u0007\u001B]*(?:\u0007|\u001B\\\\)|\u001B\\([AB012]")
     }
 
     private val ioPool = Executors.newCachedThreadPool()
@@ -34,6 +34,7 @@ class ConsoleActivity : AppCompatActivity() {
     private var proc: Process? = null
     private var stdinWriter: BufferedWriter? = null
     private var activeTool: PwnTool? = null
+    @Volatile private var userStopped = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,16 +80,30 @@ class ConsoleActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 .apply { rightMargin = dp(8) }
         }
+        val clearBtn = MaterialButton(this).apply {
+            text = "Clear"
+            textSize = 11.5f
+            minimumWidth = 0
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setBackgroundColor(Color.parseColor("#37474F"))
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = dp(6) }
+            setOnClickListener { outputTv.text = "" }
+        }
         val stopBtn = MaterialButton(this).apply {
             text = "STOP + Restore"
-            textSize = 12f
+            textSize = 11.5f
             minimumWidth = 0
-            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setPadding(dp(10), dp(6), dp(10), dp(6))
             setBackgroundColor(Color.parseColor("#D32F2F"))
             setTextColor(Color.WHITE)
             setOnClickListener { stopAndRestore() }
         }
         topBar.addView(titleTv)
+        topBar.addView(clearBtn)
         topBar.addView(stopBtn)
         root.addView(topBar)
 
@@ -214,7 +229,11 @@ class ConsoleActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    appendLog("\n[!] Could not invoke su (Magisk root not granted yet): ${e.message}\n")
+                    if (userStopped) {
+                        appendLog("\n[*] Stopped.\n")
+                    } else {
+                        appendLog("\n[!] Error: ${e.message}\n")
+                    }
                 }
             }
         }
@@ -244,7 +263,8 @@ class ConsoleActivity : AppCompatActivity() {
     }
 
     private fun stopAndRestore() {
-        appendLog("\n[!] Sending quit + running hardware restore...\n")
+        userStopped = true
+        appendLog("\n[!] Stopping & running hardware restore...\n")
         ioPool.execute {
             try {
                 stdinWriter?.apply {

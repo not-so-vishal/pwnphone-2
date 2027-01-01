@@ -31,55 +31,43 @@ class CarCanGuiActivity : AppCompatActivity() {
         }
         GuiUi.applyEdgeToEdgeInsets(root, this)
 
-        root.addView(GuiUi.topBar(this, "CARsenal CAN", "Stop Capture") {
-            activeProc?.stop()
-            GuiShell.runRootCapture("pkill -f candump 2>/dev/null || true") { _, _ -> refreshInfo() }
-        })
+        root.addView(GuiUi.topBar(
+            this,
+            "CARsenal CAN",
+            "Stop Capture",
+            onClear = { logTv.text = "" },
+            onAction = {
+                activeProc?.stop()
+                GuiShell.runRootCapture("pkill -f candump 2>/dev/null || true") { _, _ -> refreshInfo() }
+            }
+        ))
 
         infoTv = TextView(this).apply {
             text = "Checking CAN interfaces..."
-            textSize = 11.5f
+            textSize = 11f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.parseColor("#FFAB40"))
             background = GuiUi.cardBg(this@CarCanGuiActivity)
-            setPadding(GuiUi.dp(this@CarCanGuiActivity, 12), GuiUi.dp(this@CarCanGuiActivity, 10), GuiUi.dp(this@CarCanGuiActivity, 12), GuiUi.dp(this@CarCanGuiActivity, 10))
+            setPadding(GuiUi.dp(this@CarCanGuiActivity, 10), GuiUi.dp(this@CarCanGuiActivity, 8), GuiUi.dp(this@CarCanGuiActivity, 10), GuiUi.dp(this@CarCanGuiActivity, 8))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = GuiUi.dp(this@CarCanGuiActivity, 10) }
+            ).apply { bottomMargin = GuiUi.dp(this@CarCanGuiActivity, 8) }
         }
         root.addView(infoTv)
 
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(MaterialButton(this).apply {
-            text = "Setup vcan0"
-            setBackgroundColor(Color.parseColor("#00897B"))
-            setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                .apply { rightMargin = GuiUi.dp(this@CarCanGuiActivity, 4) }
-            setOnClickListener {
-                runStream("ip link add dev vcan0 type vcan 2>/dev/null || true; ip link set up vcan0 && ip link show vcan0", "Setting up vcan0...")
-            }
-        })
-        row1.addView(MaterialButton(this).apply {
-            text = "Remove vcan0"
-            setBackgroundColor(Color.parseColor("#455A64"))
-            setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                .apply { leftMargin = GuiUi.dp(this@CarCanGuiActivity, 4) }
-            setOnClickListener {
-                runStream("ip link del vcan0 2>&1 || true", "Removing vcan0...")
-            }
-        })
-        root.addView(row1)
+        val (sv, tv) = GuiUi.logBox(this)
+        logSv = sv
+        logTv = tv
+        logSv.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        ).apply { bottomMargin = GuiUi.dp(this@CarCanGuiActivity, 8) }
+        root.addView(logSv)
 
-        val slcanRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = GuiUi.dp(this@CarCanGuiActivity, 8) }
-        }
+        // Bottom controls
+        val slcanRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         ttyEt = EditText(this).apply {
             hint = "/dev/ttyACM0"
             setText("/dev/ttyACM0")
@@ -125,15 +113,34 @@ class CarCanGuiActivity : AppCompatActivity() {
         })
         root.addView(dumpRow)
 
-        val (sv, tv) = GuiUi.logBox(this)
-        logSv = sv
-        logTv = tv
-        logSv.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            0,
-            1f
-        ).apply { topMargin = GuiUi.dp(this@CarCanGuiActivity, 8) }
-        root.addView(logSv)
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = GuiUi.dp(this@CarCanGuiActivity, 6) }
+        }
+        row1.addView(MaterialButton(this).apply {
+            text = "Setup vcan0"
+            setBackgroundColor(Color.parseColor("#00897B"))
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { rightMargin = GuiUi.dp(this@CarCanGuiActivity, 4) }
+            setOnClickListener {
+                runStream("ip link add dev vcan0 type vcan 2>/dev/null || true; ip link set up vcan0 && ip link show vcan0", "Setting up vcan0...")
+            }
+        })
+        row1.addView(MaterialButton(this).apply {
+            text = "Remove vcan0"
+            setBackgroundColor(Color.parseColor("#455A64"))
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { leftMargin = GuiUi.dp(this@CarCanGuiActivity, 4) }
+            setOnClickListener {
+                runStream("ip link del vcan0 2>&1 || true", "Removing vcan0...")
+            }
+        })
+        root.addView(row1)
 
         setContentView(root)
         refreshInfo()

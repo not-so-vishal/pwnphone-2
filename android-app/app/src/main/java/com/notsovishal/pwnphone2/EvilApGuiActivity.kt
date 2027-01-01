@@ -36,19 +36,43 @@ class EvilApGuiActivity : AppCompatActivity() {
         }
         GuiUi.applyEdgeToEdgeInsets(root, this)
 
-        root.addView(GuiUi.topBar(this, "EvilAP (SoftAP + DHCP)", "Stop + Restore") {
-            stopEvilAp()
-        })
+        root.addView(GuiUi.topBar(
+            this,
+            "EvilAP (SoftAP + DHCP)",
+            "Stop + Restore",
+            onClear = { logTv.text = "" },
+            onAction = { stopEvilAp() }
+        ))
 
-        // Config card
+        statusTv = TextView(this).apply {
+            text = "Status: Idle (Gateway 192.168.7.1 • DHCP .100-.200)"
+            textSize = 11.5f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor("#00B0FF"))
+            setPadding(0, 0, 0, GuiUi.dp(this@EvilApGuiActivity, 6))
+        }
+        root.addView(statusTv)
+
+        // Log output in the middle
+        val (sv, tv) = GuiUi.logBox(this)
+        logSv = sv
+        logTv = tv
+        logSv.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        ).apply { bottomMargin = GuiUi.dp(this@EvilApGuiActivity, 8) }
+        root.addView(logSv)
+
+        // Bottom config + Start/Stop button
         val cfg = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GuiUi.cardBg(this@EvilApGuiActivity)
-            setPadding(GuiUi.dp(this@EvilApGuiActivity, 12), GuiUi.dp(this@EvilApGuiActivity, 10), GuiUi.dp(this@EvilApGuiActivity, 12), GuiUi.dp(this@EvilApGuiActivity, 10))
+            setPadding(GuiUi.dp(this@EvilApGuiActivity, 12), GuiUi.dp(this@EvilApGuiActivity, 8), GuiUi.dp(this@EvilApGuiActivity, 12), GuiUi.dp(this@EvilApGuiActivity, 8))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = GuiUi.dp(this@EvilApGuiActivity, 10) }
+            ).apply { bottomMargin = GuiUi.dp(this@EvilApGuiActivity, 8) }
         }
 
         val inputRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -75,46 +99,14 @@ class EvilApGuiActivity : AppCompatActivity() {
         inputRow.addView(channelEt)
         cfg.addView(inputRow)
 
-        cfg.addView(TextView(this).apply {
-            text = "Upstream Internet Uplink:"
-            textSize = 11.5f
-            setTextColor(Color.parseColor("#8B949E"))
-            setPadding(0, GuiUi.dp(this@EvilApGuiActivity, 6), 0, GuiUi.dp(this@EvilApGuiActivity, 2))
-        })
-
         uplinkGroup = RadioGroup(this).apply {
             orientation = RadioGroup.HORIZONTAL
-            val rbNone = RadioButton(this@EvilApGuiActivity).apply {
-                id = 3
-                text = "Offline (No NAT)"
-                setTextColor(Color.WHITE)
-                isChecked = true
-            }
-            val rbCell = RadioButton(this@EvilApGuiActivity).apply {
-                id = 1
-                text = "Cellular"
-                setTextColor(Color.WHITE)
-            }
-            val rbEth = RadioButton(this@EvilApGuiActivity).apply {
-                id = 2
-                text = "USB Eth"
-                setTextColor(Color.WHITE)
-            }
-            addView(rbNone)
-            addView(rbCell)
-            addView(rbEth)
+            addView(RadioButton(this@EvilApGuiActivity).apply { id = 3; text = "Offline"; setTextColor(Color.WHITE); isChecked = true })
+            addView(RadioButton(this@EvilApGuiActivity).apply { id = 1; text = "Cellular"; setTextColor(Color.WHITE) })
+            addView(RadioButton(this@EvilApGuiActivity).apply { id = 2; text = "USB Eth"; setTextColor(Color.WHITE) })
         }
         cfg.addView(uplinkGroup)
         root.addView(cfg)
-
-        statusTv = TextView(this).apply {
-            text = "Status: Idle (Gateway 192.168.7.1 • DHCP .100-.200)"
-            textSize = 11.5f
-            typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor("#00B0FF"))
-            setPadding(0, 0, 0, GuiUi.dp(this@EvilApGuiActivity, 8))
-        }
-        root.addView(statusTv)
 
         startBtn = MaterialButton(this).apply {
             text = "Start EvilAP"
@@ -123,22 +115,10 @@ class EvilApGuiActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = GuiUi.dp(this@EvilApGuiActivity, 8) }
-            setOnClickListener {
-                if (isRunning) stopEvilAp() else startEvilAp()
-            }
+            )
+            setOnClickListener { if (isRunning) stopEvilAp() else startEvilAp() }
         }
         root.addView(startBtn)
-
-        val (sv, tv) = GuiUi.logBox(this)
-        logSv = sv
-        logTv = tv
-        logSv.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            0,
-            1f
-        )
-        root.addView(logSv)
 
         setContentView(root)
     }

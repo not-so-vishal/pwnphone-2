@@ -31,27 +31,44 @@ class NetReconGuiActivity : AppCompatActivity() {
         }
         GuiUi.applyEdgeToEdgeInsets(root, this)
 
-        root.addView(GuiUi.topBar(this, "Network Recon", "Stop Scan") {
-            activeProc?.stop()
-            GuiShell.runRootCapture("pkill -f nmap 2>/dev/null; pkill -f tcpdump 2>/dev/null || true") { _, _ ->
-                GuiUi.appendLog(logSv, logTv, "\n[!] Stopped active scan/capture.\n")
+        root.addView(GuiUi.topBar(
+            this,
+            "Network Recon",
+            "Stop Scan",
+            onClear = { logTv.text = "" },
+            onAction = {
+                activeProc?.stop()
+                GuiShell.runRootCapture("pkill -f nmap 2>/dev/null; pkill -f tcpdump 2>/dev/null || true") { _, _ ->
+                    GuiUi.appendLog(logSv, logTv, "\n[!] Stopped active scan/capture.\n")
+                }
             }
-        })
+        ))
 
         infoTv = TextView(this).apply {
             text = "Loading interfaces..."
-            textSize = 11.5f
+            textSize = 11f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.parseColor("#CE93D8"))
             background = GuiUi.cardBg(this@NetReconGuiActivity)
-            setPadding(GuiUi.dp(this@NetReconGuiActivity, 12), GuiUi.dp(this@NetReconGuiActivity, 10), GuiUi.dp(this@NetReconGuiActivity, 12), GuiUi.dp(this@NetReconGuiActivity, 10))
+            setPadding(GuiUi.dp(this@NetReconGuiActivity, 10), GuiUi.dp(this@NetReconGuiActivity, 8), GuiUi.dp(this@NetReconGuiActivity, 10), GuiUi.dp(this@NetReconGuiActivity, 8))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = GuiUi.dp(this@NetReconGuiActivity, 10) }
+            ).apply { bottomMargin = GuiUi.dp(this@NetReconGuiActivity, 8) }
         }
         root.addView(infoTv)
 
+        val (sv, tv) = GuiUi.logBox(this)
+        logSv = sv
+        logTv = tv
+        logSv.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        ).apply { bottomMargin = GuiUi.dp(this@NetReconGuiActivity, 8) }
+        root.addView(logSv)
+
+        // Bottom controls
         targetEt = EditText(this).apply {
             hint = "Target IP or CIDR (e.g. 192.168.10.0/24)"
             setText("192.168.10.0/24")
@@ -62,6 +79,33 @@ class NetReconGuiActivity : AppCompatActivity() {
             setSingleLine(true)
         }
         root.addView(targetEt)
+
+        val capRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = GuiUi.dp(this@NetReconGuiActivity, 6) }
+        }
+        ifaceEt = EditText(this).apply {
+            hint = "Interface (wlan0)"
+            setText("wlan0")
+            setHintTextColor(Color.parseColor("#6E7681"))
+            setTextColor(Color.WHITE)
+            textSize = 12.5f
+            setSingleLine(true)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        capRow.addView(ifaceEt)
+        capRow.addView(MaterialButton(this).apply {
+            text = "Tcpdump Capture"
+            setOnClickListener {
+                val iface = ifaceEt.text.toString().trim().ifEmpty { "wlan0" }
+                val cmd = "mkdir -p /opt/pwnphone2/captures/net && OUT=/opt/pwnphone2/captures/net/cap-\$(date +%s).pcap && echo \"Saving to \$OUT\" && tcpdump -i ${GuiShell.shellQuote(iface)} -l -w \"\$OUT\""
+                runStream(cmd, "Starting tcpdump on $iface...")
+            }
+        })
+        root.addView(capRow)
 
         val nmapRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -93,43 +137,6 @@ class NetReconGuiActivity : AppCompatActivity() {
             }
         })
         root.addView(nmapRow)
-
-        val capRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = GuiUi.dp(this@NetReconGuiActivity, 8) }
-        }
-        ifaceEt = EditText(this).apply {
-            hint = "Interface (wlan0)"
-            setText("wlan0")
-            setHintTextColor(Color.parseColor("#6E7681"))
-            setTextColor(Color.WHITE)
-            textSize = 12.5f
-            setSingleLine(true)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        capRow.addView(ifaceEt)
-        capRow.addView(MaterialButton(this).apply {
-            text = "Tcpdump Capture"
-            setOnClickListener {
-                val iface = ifaceEt.text.toString().trim().ifEmpty { "wlan0" }
-                val cmd = "mkdir -p /opt/pwnphone2/captures/net && OUT=/opt/pwnphone2/captures/net/cap-\$(date +%s).pcap && echo \"Saving to \$OUT\" && tcpdump -i ${GuiShell.shellQuote(iface)} -l -w \"\$OUT\""
-                runStream(cmd, "Starting tcpdump on $iface...")
-            }
-        })
-        root.addView(capRow)
-
-        val (sv, tv) = GuiUi.logBox(this)
-        logSv = sv
-        logTv = tv
-        logSv.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            0,
-            1f
-        ).apply { topMargin = GuiUi.dp(this@NetReconGuiActivity, 8) }
-        root.addView(logSv)
 
         setContentView(root)
         refreshInfo()

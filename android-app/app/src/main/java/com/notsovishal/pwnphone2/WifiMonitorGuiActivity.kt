@@ -30,40 +30,40 @@ class WifiMonitorGuiActivity : AppCompatActivity() {
         }
         GuiUi.applyEdgeToEdgeInsets(root, this)
 
-        root.addView(GuiUi.topBar(this, "Wi-Fi Monitor (wlan0)", "Restore Wi-Fi") {
-            runCmd("airmon-ng stop wlan0", "Disabling monitor mode & restoring Wi-Fi...")
-        })
+        root.addView(GuiUi.topBar(
+            this,
+            "Wi-Fi Monitor (wlan0)",
+            "Restore Wi-Fi",
+            onClear = { logTv.text = "" },
+            onAction = { runCmd("airmon-ng stop wlan0", "Disabling monitor mode & restoring Wi-Fi...") }
+        ))
 
         infoTv = TextView(this).apply {
             text = "Reading wlan0 state..."
-            textSize = 11.5f
+            textSize = 11f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.parseColor("#00B0FF"))
             background = GuiUi.cardBg(this@WifiMonitorGuiActivity)
-            setPadding(GuiUi.dp(this@WifiMonitorGuiActivity, 12), GuiUi.dp(this@WifiMonitorGuiActivity, 10), GuiUi.dp(this@WifiMonitorGuiActivity, 12), GuiUi.dp(this@WifiMonitorGuiActivity, 10))
+            setPadding(GuiUi.dp(this@WifiMonitorGuiActivity, 10), GuiUi.dp(this@WifiMonitorGuiActivity, 8), GuiUi.dp(this@WifiMonitorGuiActivity, 10), GuiUi.dp(this@WifiMonitorGuiActivity, 8))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = GuiUi.dp(this@WifiMonitorGuiActivity, 10) }
+            ).apply { bottomMargin = GuiUi.dp(this@WifiMonitorGuiActivity, 8) }
         }
         root.addView(infoTv)
 
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(btn("Monitor ON", "#00897B") {
-            runCmd("airmon-ng start wlan0", "Enabling monitor mode (con_mode=4)...")
-        })
-        row1.addView(btn("Monitor OFF", "#C62828") {
-            runCmd("airmon-ng stop wlan0", "Restoring Android Wi-Fi...")
-        })
-        root.addView(row1)
+        val (sv, tv) = GuiUi.logBox(this)
+        logSv = sv
+        logTv = tv
+        logSv.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        ).apply { bottomMargin = GuiUi.dp(this@WifiMonitorGuiActivity, 8) }
+        root.addView(logSv)
 
-        val chRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = GuiUi.dp(this@WifiMonitorGuiActivity, 8) }
-        }
+        // Bottom thumb-zone controls
+        val chRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         chEt = EditText(this).apply {
             hint = "Channel (1-14 / 36-165)"
             setText("1")
@@ -73,14 +73,15 @@ class WifiMonitorGuiActivity : AppCompatActivity() {
             setSingleLine(true)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val setChBtn = MaterialButton(this).apply {
-            text = "Set Channel"
+        chRow.addView(chEt)
+        chRow.addView(MaterialButton(this).apply {
+            text = "Set Ch"
             setOnClickListener {
                 val c = chEt.text.toString().trim().ifEmpty { "1" }
                 runCmd("iw dev wlan0 set channel $c && iw dev wlan0 info", "Setting wlan0 to channel $c...")
             }
-        }
-        val testBtn = MaterialButton(this).apply {
+        })
+        chRow.addView(MaterialButton(this).apply {
             text = "Inj Test"
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -91,21 +92,23 @@ class WifiMonitorGuiActivity : AppCompatActivity() {
                 val cmd = "trap 'airmon-ng stop wlan0 >/dev/null 2>&1 || true' EXIT INT TERM; airmon-ng start wlan0 && iw dev wlan0 set channel $c && aireplay-ng --test wlan0"
                 runCmd(cmd, "Running frame injection test on ch $c...")
             }
-        }
-        chRow.addView(chEt)
-        chRow.addView(setChBtn)
-        chRow.addView(testBtn)
+        })
         root.addView(chRow)
 
-        val (sv, tv) = GuiUi.logBox(this)
-        logSv = sv
-        logTv = tv
-        logSv.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            0,
-            1f
-        ).apply { topMargin = GuiUi.dp(this@WifiMonitorGuiActivity, 8) }
-        root.addView(logSv)
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = GuiUi.dp(this@WifiMonitorGuiActivity, 6) }
+        }
+        row1.addView(btn("Monitor ON", "#00897B") {
+            runCmd("airmon-ng start wlan0", "Enabling monitor mode (con_mode=4)...")
+        })
+        row1.addView(btn("Monitor OFF", "#C62828") {
+            runCmd("airmon-ng stop wlan0", "Restoring Android Wi-Fi...")
+        })
+        root.addView(row1)
 
         setContentView(root)
         refreshInfo()

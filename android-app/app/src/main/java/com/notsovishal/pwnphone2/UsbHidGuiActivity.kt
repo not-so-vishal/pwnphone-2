@@ -29,54 +29,40 @@ class UsbHidGuiActivity : AppCompatActivity() {
         }
         GuiUi.applyEdgeToEdgeInsets(root, this)
 
-        root.addView(GuiUi.topBar(this, "USB Gadget (g2 HID)", "Restore ADB") {
-            runAndroid("sh /data/data/com.offsec.nethunter/scripts/usbarsenal reset", "Restoring stock USB ADB/MTP...")
-        })
+        root.addView(GuiUi.topBar(
+            this,
+            "USB Gadget (g2 HID)",
+            "Restore ADB",
+            onClear = { logTv.text = "" },
+            onAction = { runAndroid("sh /data/data/com.offsec.nethunter/scripts/usbarsenal reset", "Restoring stock USB ADB/MTP...") }
+        ))
 
         statusTv = TextView(this).apply {
             text = "Checking /dev/hidg*..."
-            textSize = 12f
+            textSize = 11.5f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.parseColor("#FFAB40"))
             background = GuiUi.cardBg(this@UsbHidGuiActivity)
-            setPadding(GuiUi.dp(this@UsbHidGuiActivity, 12), GuiUi.dp(this@UsbHidGuiActivity, 10), GuiUi.dp(this@UsbHidGuiActivity, 12), GuiUi.dp(this@UsbHidGuiActivity, 10))
+            setPadding(GuiUi.dp(this@UsbHidGuiActivity, 10), GuiUi.dp(this@UsbHidGuiActivity, 8), GuiUi.dp(this@UsbHidGuiActivity, 10), GuiUi.dp(this@UsbHidGuiActivity, 8))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = GuiUi.dp(this@UsbHidGuiActivity, 10) }
+            ).apply { bottomMargin = GuiUi.dp(this@UsbHidGuiActivity, 8) }
         }
         root.addView(statusTv)
 
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(MaterialButton(this).apply {
-            text = "Enable HID (g2)"
-            setBackgroundColor(Color.parseColor("#00897B"))
-            setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                .apply { rightMargin = GuiUi.dp(this@UsbHidGuiActivity, 4) }
-            setOnClickListener {
-                runAndroid("sh /data/data/com.offsec.nethunter/scripts/usbarsenal hid", "Enabling USB HID gadget g2...")
-            }
-        })
-        row.addView(MaterialButton(this).apply {
-            text = "Stock USB (g1)"
-            setBackgroundColor(Color.parseColor("#455A64"))
-            setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                .apply { leftMargin = GuiUi.dp(this@UsbHidGuiActivity, 4) }
-            setOnClickListener {
-                runAndroid("sh /data/data/com.offsec.nethunter/scripts/usbarsenal reset", "Restoring stock USB...")
-            }
-        })
-        root.addView(row)
+        val (sv, tv) = GuiUi.logBox(this)
+        logSv = sv
+        logTv = tv
+        logSv.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        ).apply { bottomMargin = GuiUi.dp(this@UsbHidGuiActivity, 8) }
+        root.addView(logSv)
 
-        val sendRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = GuiUi.dp(this@UsbHidGuiActivity, 10) }
-        }
+        // Bottom controls
+        val sendRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         payloadEt = EditText(this).apply {
             hint = "Text to type on target (/dev/hidg0)"
             setText("hello")
@@ -98,15 +84,34 @@ class UsbHidGuiActivity : AppCompatActivity() {
         })
         root.addView(sendRow)
 
-        val (sv, tv) = GuiUi.logBox(this)
-        logSv = sv
-        logTv = tv
-        logSv.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            0,
-            1f
-        ).apply { topMargin = GuiUi.dp(this@UsbHidGuiActivity, 8) }
-        root.addView(logSv)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = GuiUi.dp(this@UsbHidGuiActivity, 6) }
+        }
+        row.addView(MaterialButton(this).apply {
+            text = "Enable HID (g2)"
+            setBackgroundColor(Color.parseColor("#00897B"))
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { rightMargin = GuiUi.dp(this@UsbHidGuiActivity, 4) }
+            setOnClickListener {
+                runAndroid("sh /data/data/com.offsec.nethunter/scripts/usbarsenal hid", "Enabling USB HID gadget g2...")
+            }
+        })
+        row.addView(MaterialButton(this).apply {
+            text = "Stock USB (g1)"
+            setBackgroundColor(Color.parseColor("#455A64"))
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { leftMargin = GuiUi.dp(this@UsbHidGuiActivity, 4) }
+            setOnClickListener {
+                runAndroid("sh /data/data/com.offsec.nethunter/scripts/usbarsenal reset", "Restoring stock USB...")
+            }
+        })
+        root.addView(row)
 
         setContentView(root)
         refreshStatus()

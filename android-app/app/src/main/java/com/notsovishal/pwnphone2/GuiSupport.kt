@@ -19,7 +19,7 @@ import java.io.OutputStreamWriter
 import java.util.concurrent.Executors
 
 object GuiShell {
-    val ANSI_REGEX = Regex("\u001B\\[[;?0-9]*[a-zA-Z]|\u001B\\][^\u0007]*\u0007|\u001B\\([AB012]")
+    val ANSI_REGEX = Regex("\u001B\\[[;?0-9]*[a-zA-Z]|\u001B\\][^\u0007\u001B]*(?:\u0007|\u001B\\\\)|\u001B\\([AB012]")
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pool = Executors.newCachedThreadPool()
 
@@ -146,6 +146,7 @@ object GuiUi {
         ctx: Context,
         title: String,
         actionLabel: String,
+        onClear: (() -> Unit)? = null,
         onAction: () -> Unit
     ): LinearLayout {
         val row = LinearLayout(ctx).apply {
@@ -155,22 +156,38 @@ object GuiUi {
         }
         val tv = TextView(ctx).apply {
             text = title
-            textSize = 18f
+            textSize = 17f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             setTextColor(Color.parseColor("#00E676"))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                .apply { rightMargin = dp(ctx, 8) }
+                .apply { rightMargin = dp(ctx, 6) }
+        }
+        row.addView(tv)
+        if (onClear != null) {
+            val clearBtn = MaterialButton(ctx).apply {
+                text = "Clear"
+                textSize = 11.5f
+                minimumWidth = 0
+                setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 10), dp(ctx, 6))
+                setBackgroundColor(Color.parseColor("#37474F"))
+                setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { rightMargin = dp(ctx, 6) }
+                setOnClickListener { onClear() }
+            }
+            row.addView(clearBtn)
         }
         val btn = MaterialButton(ctx).apply {
             text = actionLabel
-            textSize = 12f
+            textSize = 11.5f
             minimumWidth = 0
-            setPadding(dp(ctx, 12), dp(ctx, 6), dp(ctx, 12), dp(ctx, 6))
+            setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 10), dp(ctx, 6))
             setBackgroundColor(Color.parseColor("#C62828"))
             setTextColor(Color.WHITE)
             setOnClickListener { onAction() }
         }
-        row.addView(tv)
         row.addView(btn)
         return row
     }
