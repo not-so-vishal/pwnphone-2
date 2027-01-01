@@ -52,6 +52,17 @@ class BtAudioHelper(
             setPadding(pad, GuiUi.dp(activity, 8), pad, GuiUi.dp(activity, 4))
         }
 
+        val statusTv = TextView(activity).apply {
+            text = "Ready"
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#80CBC4"))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = GuiUi.dp(activity, 6) }
+        }
+        container.addView(statusTv)
+
         val ttsInput = EditText(activity).apply {
             setText("Hello from Pwn Phone 2")
             hint = "Enter text to speak on BT speaker"
@@ -59,8 +70,6 @@ class BtAudioHelper(
             maxLines = 3
         }
         container.addView(ttsInput)
-
-        var dialog: AlertDialog? = null
 
         fun actionButton(label: String, hexColor: String, onClick: () -> Unit): MaterialButton {
             return MaterialButton(activity).apply {
@@ -72,18 +81,17 @@ class BtAudioHelper(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = GuiUi.dp(activity, 6) }
-                setOnClickListener {
-                    dialog?.dismiss()
-                    onClick()
-                }
+                setOnClickListener { onClick() }
             }
         }
 
         container.addView(actionButton("Speak Custom Text (TTS)", "#8E24AA") {
             val txt = ttsInput.text.toString().trim()
             if (txt.isEmpty()) {
+                statusTv.text = "Enter some text to speak first."
                 onLog("\n[!] Enter some text to speak first.\n")
             } else {
+                statusTv.text = "Speaking: $txt"
                 onRunChroot(
                     "/opt/pwnphone2/scripts/bt-audio-up.sh --speak ${GuiShell.shellQuote(txt)}",
                     "Speaking on Bluetooth speaker: $txt"
@@ -92,10 +100,12 @@ class BtAudioHelper(
         })
 
         container.addView(actionButton("Choose Any Audio File (MP3/WAV/M4A/OGG...)", "#1565C0") {
+            statusTv.text = "Select an audio file..."
             pickAudioLauncher.launch(arrayOf("audio/*"))
         })
 
         container.addView(actionButton("Play Test Demo (Chime + TTS)", "#2E7D32") {
+            statusTv.text = "Playing test demo..."
             onRunChroot(
                 "/opt/pwnphone2/scripts/bt-audio-up.sh --demo",
                 "Running Bluetooth audio demo..."
@@ -129,6 +139,7 @@ class BtAudioHelper(
                     GuiShell.runRootCapture(
                         GuiShell.chrootCmd("/opt/pwnphone2/scripts/bt-audio-up.sh --vol $pct")
                     ) { _, out ->
+                        statusTv.text = "Volume set to $pct%"
                         onLog("\n[*] Set BT volume to $pct%: ${out.trim()}\n")
                     }
                 }
@@ -157,9 +168,11 @@ class BtAudioHelper(
         }
         val ctrls = listOf(
             Triple("Sink Status", "#00695C") {
+                statusTv.text = "Checking audio sink (see log)..."
                 onRunChroot("/opt/pwnphone2/scripts/bt-audio-up.sh --status", "Checking PipeWire Bluetooth audio sinks...")
             },
             Triple("Stop Audio", "#C62828") {
+                statusTv.text = "Stopped playback."
                 onRunChroot("/opt/pwnphone2/scripts/bt-audio-up.sh --stop", "Stopping Bluetooth audio playback...")
             }
         )
@@ -174,22 +187,18 @@ class BtAudioHelper(
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     setMargins(GuiUi.dp(activity, 2), 0, GuiUi.dp(activity, 2), 0)
                 }
-                setOnClickListener {
-                    dialog?.dismiss()
-                    fn()
-                }
+                setOnClickListener { fn() }
             })
         }
         container.addView(ctrlRow)
         GuiUi.installGlobalButtonInfo(container)
 
-        dialog = AlertDialog.Builder(activity)
+        AlertDialog.Builder(activity)
             .setTitle("Bluetooth Audio (PipeWire)")
-            .setMessage("Speaker must be Connected in bluetoothctl first:")
+            .setMessage("Controls stay open until you tap Close:")
             .setView(container)
             .setNegativeButton("Close", null)
-            .create()
-        dialog.show()
+            .show()
     }
 
     private fun handlePickedAudio(uri: Uri) {
