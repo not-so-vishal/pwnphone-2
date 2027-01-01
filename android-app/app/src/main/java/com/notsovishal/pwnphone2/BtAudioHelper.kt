@@ -136,6 +136,7 @@ class BtAudioHelper(
             })
         }
         container.addView(ctrlRow)
+        GuiUi.installGlobalButtonInfo(container)
 
         dialog = AlertDialog.Builder(activity)
             .setTitle("Bluetooth Audio (PipeWire)")

@@ -26,6 +26,8 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var discOn = false
     private var pairOn = false
+    private var isBtConnected = false
+    private var btAudioBtn: MaterialButton? = null
     private val seenMacs = HashSet<String>()
     private lateinit var btAudio: BtAudioHelper
 
@@ -98,15 +100,24 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
             }
         ))
 
-        root.addView(btnRow(
+        val audioRow = btnRow(
             "Pairable" to "#455A64" to {
                 pairOn = !pairOn
                 val flag = if (pairOn) "on" else "off"
                 sendCtl("pairable $flag", "Setting pairable $flag...")
             },
-            "BT Audio" to "#8E24AA" to { btAudio.showDialog() },
+            "BT Audio" to "#8E24AA" to {
+                if (!isBtConnected) {
+                    GuiUi.appendLog(logSv, logTv, "\n[!] Connect to a Bluetooth speaker/device first to unlock BT Audio.\n")
+                } else {
+                    btAudio.showDialog()
+                }
+            },
             "Audio Sink" to "#00695C" to { runOneShot("/opt/pwnphone2/scripts/bt-audio-up.sh --status", "Checking PipeWire Bluetooth audio sinks...") }
-        ))
+        )
+        btAudioBtn = audioRow.getChildAt(1) as? MaterialButton
+        setBtAudioConnected(false)
+        root.addView(audioRow)
 
         setContentView(root)
         startPersistentSession()
@@ -124,6 +135,15 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
                 if (m.isNotEmpty() && upper.contains(m) && (upper.contains("DEVICE ") || upper.contains("[NEW]") || upper.contains("[CHG]"))) {
                     seenMacs.add(m)
                 }
+                if (chunk.contains("Connection successful", ignoreCase = true) ||
+                    chunk.contains("Connected: yes", ignoreCase = true)
+                ) {
+                    setBtAudioConnected(true)
+                } else if (chunk.contains("Successful disconnected", ignoreCase = true) ||
+                    chunk.contains("Connected: no", ignoreCase = true)
+                ) {
+                    setBtAudioConnected(false)
+                }
                 if (chunk.contains("Confirm passkey", ignoreCase = true) || chunk.contains("(yes/no)", ignoreCase = true)) {
                     btctlProc?.sendLine("yes")
                 }
@@ -136,6 +156,10 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
             sendCtl("agent on")
             sendCtl("default-agent")
             sendCtl("devices")
+            val m = macEt.text.toString().trim()
+            if (m.isNotEmpty()) {
+                sendCtl("info $m")
+            }
         }, 800)
     }
 
@@ -162,6 +186,14 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
             })
         }
         return row
+    }
+
+    private fun setBtAudioConnected(connected: Boolean) {
+        isBtConnected = connected
+        btAudioBtn?.let { btn ->
+            btn.alpha = if (connected) 1.0f else 0.42f
+            btn.text = if (connected) "BT Audio" else "BT Audio (Locked)"
+        }
     }
 
     private fun withMac(block: (String) -> Unit) {

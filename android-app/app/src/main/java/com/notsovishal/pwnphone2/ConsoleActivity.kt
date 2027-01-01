@@ -192,6 +192,7 @@ class ConsoleActivity : AppCompatActivity() {
         root.addView(inputRow)
 
         setContentView(root)
+        root.post { GuiUi.installGlobalButtonInfo(root) }
 
         val tool = activeTool
         if (tool == null) {

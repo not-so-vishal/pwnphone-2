@@ -263,6 +263,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(recycler)
 
         setContentView(root)
+        root.post { GuiUi.installGlobalButtonInfo(root) }
         filterTools()
     }
 
