@@ -13,6 +13,8 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
 
 class BluetoothGuiActivity : AppCompatActivity() {
 
@@ -23,6 +25,8 @@ class BluetoothGuiActivity : AppCompatActivity() {
     private lateinit var macEt: EditText
     private lateinit var logSv: ScrollView
     private lateinit var logTv: TextView
+    private lateinit var reconBox: LinearLayout
+    private lateinit var attackBox: LinearLayout
     private var activeProc: GuiShell.ProcessHandle? = null
     private var deviceCount = 0
 
@@ -41,7 +45,10 @@ class BluetoothGuiActivity : AppCompatActivity() {
             "Bluetooth (WCN3990)",
             "BT Off",
             onClear = { logTv.text = "" },
-            onAction = { runAction("bt-off", "Stopping Kali BT & restoring Android Bluetooth...") }
+            onAction = {
+                activeProc?.stop()
+                runAction("bt-off", "Stopping Kali BT & restoring Android Bluetooth...")
+            }
         ))
 
         // Compact status card
@@ -59,7 +66,7 @@ class BluetoothGuiActivity : AppCompatActivity() {
         }
         root.addView(statusTv)
 
-        // Main log output in the middle (takes available vertical space)
+        // Main log output in the middle
         val (sv, tv) = GuiUi.logBox(this)
         logSv = sv
         logTv = tv
@@ -67,10 +74,10 @@ class BluetoothGuiActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             0,
             1f
-        ).apply { bottomMargin = GuiUi.dp(this@BluetoothGuiActivity, 8) }
+        ).apply { bottomMargin = GuiUi.dp(this@BluetoothGuiActivity, 6) }
         root.addView(logSv)
 
-        // Collapsible discovered devices list right above controls
+        // Collapsible discovered devices list
         devHeader = TextView(this).apply {
             text = "▸ Discovered Devices (0) — tap to expand"
             textSize = 11.5f
@@ -90,85 +97,133 @@ class BluetoothGuiActivity : AppCompatActivity() {
             addView(devicesBox)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                GuiUi.dp(this@BluetoothGuiActivity, 120)
+                GuiUi.dp(this@BluetoothGuiActivity, 115)
             ).apply { bottomMargin = GuiUi.dp(this@BluetoothGuiActivity, 6) }
         }
         root.addView(devScroll)
-        showPlaceholderDevice("Run 'Scan BLE+Classic' to discover nearby devices.")
+        showPlaceholderDevice("Run 'Scan 8s' to discover nearby devices.")
 
-        // Bottom thumb-zone controls
+        // Target MAC input + List + Stop Cmd
         val macRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         macEt = EditText(this).apply {
             hint = "Target BD_ADDR (XX:XX:XX:XX:XX:XX)"
             setHintTextColor(Color.parseColor("#6E7681"))
             setTextColor(Color.WHITE)
             typeface = Typeface.MONOSPACE
-            textSize = 12.5f
+            textSize = 12f
             setSingleLine(true)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         macRow.addView(macEt)
         macRow.addView(MaterialButton(this).apply {
             text = "List"
-            textSize = 11.5f
+            textSize = 11f
             minimumWidth = 0
             setPadding(GuiUi.dp(this@BluetoothGuiActivity, 10), GuiUi.dp(this@BluetoothGuiActivity, 4), GuiUi.dp(this@BluetoothGuiActivity, 10), GuiUi.dp(this@BluetoothGuiActivity, 4))
             setOnClickListener { toggleDeviceList() }
         })
+        macRow.addView(MaterialButton(this).apply {
+            text = "Stop"
+            textSize = 11f
+            minimumWidth = 0
+            setBackgroundColor(Color.parseColor("#D84315"))
+            setTextColor(Color.WHITE)
+            setPadding(GuiUi.dp(this@BluetoothGuiActivity, 10), GuiUi.dp(this@BluetoothGuiActivity, 4), GuiUi.dp(this@BluetoothGuiActivity, 10), GuiUi.dp(this@BluetoothGuiActivity, 4))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { leftMargin = GuiUi.dp(this@BluetoothGuiActivity, 4) }
+            setOnClickListener { stopActiveTool() }
+        })
         root.addView(macRow)
 
-        val row1 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        // Mode tabs: Recon & Info | Sniff & Attack
+        val tabGroup = ChipGroup(this).apply {
+            isSingleSelection = true
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = GuiUi.dp(this@BluetoothGuiActivity, 6) }
+            ).apply { topMargin = GuiUi.dp(this@BluetoothGuiActivity, 2) }
         }
-        row1.addView(actionBtn("BT On", "#00897B") { runAction("bt-on", "Starting WCN3990 hci0...") })
-        row1.addView(actionBtn("Scan 8s", "#1976D2") { runScan() })
-        row1.addView(actionBtn("Auto-Start", "#455A64") { runAction("bt-auto", "Toggling lazy auto-start...") })
-        root.addView(row1)
+        val reconChip = Chip(this).apply {
+            text = "Recon & Info"
+            isCheckable = true
+            isChecked = true
+            setOnClickListener { showTab(recon = true) }
+        }
+        val attackChip = Chip(this).apply {
+            text = "Sniff & Attack"
+            isCheckable = true
+            setOnClickListener { showTab(recon = false) }
+        }
+        tabGroup.addView(reconChip)
+        tabGroup.addView(attackChip)
+        root.addView(tabGroup)
 
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = GuiUi.dp(this@BluetoothGuiActivity, 6) }
-        }
-        row2.addView(actionBtn("L2Ping", "#00897B") {
-            withTargetMac { mac -> runAction("l2ping -c 5 ${GuiShell.shellQuote(mac)}", "Pinging $mac...") }
-        })
-        row2.addView(actionBtn("SDP Browse", "#1565C0") {
-            withTargetMac { mac -> runAction("sdptool browse ${GuiShell.shellQuote(mac)}", "Browsing SDP on $mac...") }
-        })
-        row2.addView(actionBtn("BT Info", "#283593") {
-            withTargetMac { mac -> runAction("hcitool info ${GuiShell.shellQuote(mac)} && hcitool name ${GuiShell.shellQuote(mac)}", "Querying $mac...") }
-        })
-        root.addView(row2)
+        // Tab 1: Recon & Info
+        reconBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        reconBox.addView(btnRow(
+            "BT On" to "#00897B" to { runAction("bt-on", "Starting WCN3990 hci0...") },
+            "Scan 8s" to "#1976D2" to { runScan() },
+            "Auto-Start" to "#455A64" to { runAction("bt-auto", "Toggling lazy auto-start...") }
+        ))
+        reconBox.addView(btnRow(
+            "L2Ping" to "#00897B" to { withTargetMac { mac -> runAction("l2ping -c 5 ${GuiShell.shellQuote(mac)}", "Pinging $mac...") } },
+            "SDP Browse" to "#1565C0" to { withTargetMac { mac -> runAction("sdptool browse ${GuiShell.shellQuote(mac)}", "Browsing SDP on $mac...") } },
+            "BT Info" to "#283593" to { withTargetMac { mac -> runAction("hcitool info ${GuiShell.shellQuote(mac)} && hcitool name ${GuiShell.shellQuote(mac)}", "Querying $mac...") } }
+        ))
+        reconBox.addView(btnRow(
+            "Adapter Info" to "#37474F" to { runAction("hciconfig -a; btmgmt info 2>/dev/null || true", "Reading hci0 info...") },
+            "RFCOMM Scan" to "#00695C" to { withTargetMac { mac -> runAction("rfcomm scan ${GuiShell.shellQuote(mac)} 2>&1 || sdptool search SP ${GuiShell.shellQuote(mac)}", "Scanning RFCOMM on $mac...") } },
+            "BLE Recon" to "#0277BD" to { runAction("timeout 12 bettercap -no-colors -eval 'ble.recon on; sleep 10; ble.show; quit'", "Running 10s Bettercap BLE recon...") }
+        ))
+        root.addView(reconBox)
 
-        val row3 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = GuiUi.dp(this@BluetoothGuiActivity, 6) }
+        // Tab 2: Sniff & Attack
+        attackBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
         }
-        row3.addView(actionBtn("Spoof MAC", "#6A1B9A") {
-            withTargetMac { mac -> runAction("spooftooph -i hci0 -a ${GuiShell.shellQuote(mac)}", "Spoofing hci0 to $mac...") }
-        })
-        row3.addView(actionBtn("Bluelog", "#EF6C00") {
-            runAction("mkdir -p /opt/pwnphone2/captures && bluelog -i hci0 -o /opt/pwnphone2/captures/bluelog-\$(date +%s).log", "Running Bluelog passive survey...")
-        })
-        row3.addView(actionBtn("bluetoothctl", "#37474F") {
-            startActivity(Intent(this, ConsoleActivity::class.java).apply {
-                putExtra(ConsoleActivity.EXTRA_TOOL_ID, "kali_shell")
-            })
-        })
-        root.addView(row3)
+        attackBox.addView(btnRow(
+            "btmon Sniff" to "#00838F" to { runAction("btmon", "Sniffing live HCI frames (tap Stop to end)...") },
+            "Bluelog" to "#EF6C00" to { runAction("mkdir -p /opt/pwnphone2/captures && bluelog -i hci0 -o /opt/pwnphone2/captures/bluelog-\$(date +%s).log", "Running Bluelog passive survey...") },
+            "Hidden Scan" to "#4E342E" to { runAction("timeout 20 fang -r 00:00:00:00:00:00-FF:FF:FF:FF:FF:FF 2>&1 || fang -h", "Scanning hidden Classic BT (fang)...") }
+        ))
+        attackBox.addView(btnRow(
+            "Spoof MAC" to "#6A1B9A" to { withTargetMac { mac -> runAction("spooftooph -i hci0 -a ${GuiShell.shellQuote(mac)}", "Spoofing hci0 to $mac...") } },
+            "Random MAC" to "#7B1FA2" to { runAction("spooftooph -i hci0 -r", "Randomizing hci0 BD_ADDR...") },
+            "L2CAP DoS" to "#C62828" to { withTargetMac { mac -> runAction("timeout 15 sh /usr/local/lib/nh-internal-bt/bt-dos.sh ${GuiShell.shellQuote(mac)}", "Running 15s L2CAP flood on $mac...") } }
+        ))
+        attackBox.addView(btnRow(
+            "L2Test" to "#2E7D32" to { withTargetMac { mac -> runAction("timeout 8 l2test -n ${GuiShell.shellQuote(mac)}", "Testing L2CAP link to $mac...") } },
+            "Paired List" to "#37474F" to { runAction("bt-device -l 2>&1 || bluetoothctl devices", "Listing known BlueZ devices...") },
+            "bluetoothctl" to "#455A64" to {
+                startActivity(Intent(this, ConsoleActivity::class.java).apply {
+                    putExtra(ConsoleActivity.EXTRA_TOOL_ID, "kali_shell")
+                })
+            }
+        ))
+        root.addView(attackBox)
 
         setContentView(root)
         refreshStatus()
+    }
+
+    private fun showTab(recon: Boolean) {
+        reconBox.visibility = if (recon) View.VISIBLE else View.GONE
+        attackBox.visibility = if (recon) View.GONE else View.VISIBLE
+    }
+
+    private fun btnRow(vararg items: Pair<Pair<String, String>, () -> Unit>): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = GuiUi.dp(this@BluetoothGuiActivity, 5) }
+        }
+        items.forEach { (meta, action) ->
+            row.addView(actionBtn(meta.first, meta.second, action))
+        }
+        return row
     }
 
     private fun withTargetMac(block: (String) -> Unit) {
@@ -197,9 +252,9 @@ class BluetoothGuiActivity : AppCompatActivity() {
     private fun actionBtn(label: String, hexColor: String, onClick: () -> Unit): MaterialButton {
         return MaterialButton(this).apply {
             text = label
-            textSize = 11.5f
+            textSize = 11f
             minimumWidth = 0
-            setPadding(GuiUi.dp(this@BluetoothGuiActivity, 6), GuiUi.dp(this@BluetoothGuiActivity, 6), GuiUi.dp(this@BluetoothGuiActivity, 6), GuiUi.dp(this@BluetoothGuiActivity, 6))
+            setPadding(GuiUi.dp(this@BluetoothGuiActivity, 4), GuiUi.dp(this@BluetoothGuiActivity, 6), GuiUi.dp(this@BluetoothGuiActivity, 4), GuiUi.dp(this@BluetoothGuiActivity, 6))
             setBackgroundColor(Color.parseColor(hexColor))
             setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -212,6 +267,14 @@ class BluetoothGuiActivity : AppCompatActivity() {
     private fun refreshStatus() {
         GuiShell.runRootCapture(GuiShell.chrootCmd("bt-status")) { _, out ->
             statusTv.text = out.trim().ifEmpty { "bt-status unavailable" }
+        }
+    }
+
+    private fun stopActiveTool() {
+        activeProc?.stop()
+        GuiShell.runRootCapture("pkill -f btmon 2>/dev/null; pkill -f bluelog 2>/dev/null; pkill -f bettercap 2>/dev/null; pkill -f l2ping 2>/dev/null; pkill -f fang 2>/dev/null || true") { _, _ ->
+            log("\n[*] Active BT command stopped.\n")
+            refreshStatus()
         }
     }
 
