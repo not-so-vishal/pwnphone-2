@@ -239,7 +239,7 @@ class BluetoothGuiActivity : AppCompatActivity() {
             visibility = View.GONE
         }
         attackBox.addView(btnRow(
-            "btmon Sniff" to "#00838F" to { runAction("btmon", "Sniffing live HCI frames (tap Stop to end)...") },
+            "btmon Sniff" to "#00838F" to { runAction("command -v bt-on >/dev/null && [ ! -e /sys/class/bluetooth/hci0 ] && bt-on >/dev/null 2>&1 || true; stdbuf -oL -eL btmon", "Sniffing live HCI frames on hci0 (tap Stop to end)...") },
             "Bluelog" to "#EF6C00" to { runAction("bluelog -k 2>/dev/null || true; rm -f /tmp/bluelog.pid; mkdir -p /opt/pwnphone2/captures && bluelog -i hci0 -o /opt/pwnphone2/captures/bluelog-\$(date +%s).log", "Running Bluelog passive survey...") },
             "Hidden Scan" to "#4E342E" to { runAction("timeout 20 fang -r 00:00:00:00:00:00-FF:FF:FF:FF:FF:FF 2>&1 || fang -h", "Scanning hidden Classic BT (fang)...") }
         ))
@@ -249,7 +249,7 @@ class BluetoothGuiActivity : AppCompatActivity() {
             "L2CAP DoS" to "#C62828" to { withTargetMac { mac -> runAction("timeout 15 sh /usr/local/lib/nh-internal-bt/bt-dos.sh ${GuiShell.shellQuote(mac)}", "Running 15s L2CAP flood on $mac...") } }
         ))
         attackBox.addView(btnRow(
-            "L2Test" to "#2E7D32" to { withTargetMac { mac -> runAction("timeout 8 l2test -n ${GuiShell.shellQuote(mac)}", "Testing L2CAP link to $mac...") } },
+            "L2Test" to "#2E7D32" to { withTargetMac { mac -> runAction("timeout 8 l2test -n -P 1 ${GuiShell.shellQuote(mac)}", "Testing L2CAP SDP (PSM 1) link to $mac...") } },
             "HFP Control" to "#AD1457" to { withTargetMac { mac -> showHfpControlDialog(mac) } },
             "bluetoothctl" to "#455A64" to {
                 startActivity(Intent(this, BluetoothctlGuiActivity::class.java).apply {
