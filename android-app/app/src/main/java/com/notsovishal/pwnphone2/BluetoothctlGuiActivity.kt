@@ -3,6 +3,8 @@ package com.notsovishal.pwnphone2
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -20,9 +22,11 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
     private lateinit var macEt: EditText
     private lateinit var logSv: ScrollView
     private lateinit var logTv: android.widget.TextView
-    private var activeProc: GuiShell.ProcessHandle? = null
+    private var btctlProc: GuiShell.ProcessHandle? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var discOn = false
     private var pairOn = false
+    private val seenMacs = HashSet<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,8 +44,8 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
             "Stop",
             onClear = { logTv.text = "" },
             onAction = {
-                activeProc?.stop()
-                GuiUi.appendLog(logSv, logTv, "\n[*] Stopped.\n")
+                sendCtl("scan off")
+                GuiUi.appendLog(logSv, logTv, "\n[*] Sent 'scan off'.\n")
             }
         ))
 
@@ -67,24 +71,24 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
         root.addView(macEt)
 
         root.addView(btnRow(
-            "Pair" to "#00897B" to { withMac { m -> runBtCtl("pair $m", "Pairing with $m...") } },
-            "Trust" to "#1976D2" to { withMac { m -> runBtCtl("trust $m", "Trusting $m...") } },
-            "Connect" to "#2E7D32" to { withMac { m -> runBtCtl("connect $m", "Connecting to $m...") } }
+            "Pair" to "#00897B" to { withMac { m -> ensureSeenAndRun(m, "pair $m", "Pairing with $m...") } },
+            "Trust" to "#1976D2" to { withMac { m -> ensureSeenAndRun(m, "trust $m", "Trusting $m...") } },
+            "Connect" to "#2E7D32" to { withMac { m -> ensureSeenAndRun(m, "connect $m", "Connecting to $m...") } }
         ))
 
         root.addView(btnRow(
-            "Disconnect" to "#EF6C00" to { withMac { m -> runBtCtl("disconnect $m", "Disconnecting $m...") } },
-            "Remove" to "#C62828" to { withMac { m -> runBtCtl("remove $m", "Removing $m...") } },
-            "Info" to "#283593" to { withMac { m -> runBtCtl("info $m", "Getting BlueZ info for $m...") } }
+            "Disconnect" to "#EF6C00" to { withMac { m -> sendCtl("disconnect $m", "Disconnecting $m...") } },
+            "Remove" to "#C62828" to { withMac { m -> sendCtl("remove $m", "Removing $m...") } },
+            "Info" to "#283593" to { withMac { m -> ensureSeenAndRun(m, "info $m", "Getting BlueZ info for $m...") } }
         ))
 
         root.addView(btnRow(
-            "Scan 6s" to "#00838F" to { runBtCtlRaw("--timeout 6 scan on", "Scanning via BlueZ (6s)...") },
-            "Paired List" to "#37474F" to { runBtCtlRaw("-- devices", "Listing BlueZ devices...") },
+            "Scan 6s" to "#00838F" to { runTimedScan(6) },
+            "Paired List" to "#37474F" to { sendCtl("devices", "Listing BlueZ devices...") },
             "Discoverable" to "#455A64" to {
                 discOn = !discOn
                 val flag = if (discOn) "on" else "off"
-                runBtCtlRaw("-- discoverable $flag", "Setting discoverable $flag...")
+                sendCtl("discoverable $flag", "Setting discoverable $flag...")
             }
         ))
 
@@ -92,12 +96,40 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
             "Pairable" to "#455A64" to {
                 pairOn = !pairOn
                 val flag = if (pairOn) "on" else "off"
-                runBtCtlRaw("-- pairable $flag", "Setting pairable $flag...")
-            }
+                sendCtl("pairable $flag", "Setting pairable $flag...")
+            },
+            "Confirm (yes)" to "#558B2F" to { sendCtl("yes", "Sending confirmation 'yes'...") }
         ))
 
         setContentView(root)
-        runBtCtlRaw("-- devices", "Checking BlueZ devices...")
+        startPersistentSession()
+    }
+
+    private fun startPersistentSession() {
+        GuiUi.appendLog(logSv, logTv, "[*] Starting persistent bluetoothctl session...\n")
+        val cmd = "command -v bt-on >/dev/null && [ ! -e /sys/class/bluetooth/hci0 ] && bt-on; exec bluetoothctl"
+        btctlProc = GuiShell.startRootStream(
+            GuiShell.chrootCmd(cmd),
+            onChunk = { chunk ->
+                GuiUi.appendLog(logSv, logTv, chunk)
+                val upper = chunk.uppercase()
+                val m = macEt.text.toString().trim().uppercase()
+                if (m.isNotEmpty() && upper.contains(m) && (upper.contains("DEVICE ") || upper.contains("[NEW]") || upper.contains("[CHG]"))) {
+                    seenMacs.add(m)
+                }
+                if (chunk.contains("Confirm passkey", ignoreCase = true) || chunk.contains("(yes/no)", ignoreCase = true)) {
+                    btctlProc?.sendLine("yes")
+                }
+            },
+            onExit = { rc ->
+                GuiUi.appendLog(logSv, logTv, "\n[*] bluetoothctl exited (rc=$rc).\n")
+            }
+        )
+        mainHandler.postDelayed({
+            sendCtl("agent on")
+            sendCtl("default-agent")
+            sendCtl("devices")
+        }, 800)
     }
 
     private fun btnRow(vararg items: Pair<Pair<String, String>, () -> Unit>): LinearLayout {
@@ -134,34 +166,38 @@ class BluetoothctlGuiActivity : AppCompatActivity() {
         block(mac)
     }
 
-    private fun runBtCtlRaw(args: String, banner: String) {
-        activeProc?.stop()
-        GuiUi.appendLog(logSv, logTv, "\n[*] $banner\n")
-        val cmd = "timeout 18 bluetoothctl $args 2>&1"
-        activeProc = GuiShell.startRootStream(
-            GuiShell.chrootCmd(cmd),
-            onChunk = { GuiUi.appendLog(logSv, logTv, it) },
-            onExit = { rc -> GuiUi.appendLog(logSv, logTv, "\n[*] Done (rc=$rc).\n") }
-        )
+    private fun runTimedScan(secs: Int) {
+        GuiUi.appendLog(logSv, logTv, "\n[*] Scanning BR/EDR + LE in bluetoothctl (${secs}s)...\n")
+        sendCtl("scan bredr")
+        mainHandler.postDelayed({
+            sendCtl("scan off")
+            GuiUi.appendLog(logSv, logTv, "\n[*] Discovery paused.\n")
+        }, secs * 1000L)
     }
 
-    private fun runBtCtl(subCmd: String, banner: String) {
-        activeProc?.stop()
-        GuiUi.appendLog(logSv, logTv, "\n[*] $banner\n")
-        val mac = macEt.text.toString().trim()
-        val ensureDisc = if (mac.isNotEmpty()) {
-            "if ! bluetoothctl -- info ${GuiShell.shellQuote(mac)} 2>/dev/null | grep -qE 'Name:|Alias:|Paired:'; then echo '[*] Discovering $mac in BlueZ (5s)...'; bluetoothctl --timeout 5 scan on >/dev/null 2>&1; fi; "
-        } else ""
-        val cmd = "${ensureDisc}timeout 15 bluetoothctl -- $subCmd 2>&1 || printf '%s\\n' ${GuiShell.shellQuote(subCmd)} | timeout 15 bluetoothctl 2>&1"
-        activeProc = GuiShell.startRootStream(
-            GuiShell.chrootCmd(cmd),
-            onChunk = { GuiUi.appendLog(logSv, logTv, it) },
-            onExit = { rc -> GuiUi.appendLog(logSv, logTv, "\n[*] Done (rc=$rc).\n") }
-        )
+    private fun ensureSeenAndRun(mac: String, subCmd: String, banner: String) {
+        if (seenMacs.contains(mac.uppercase())) {
+            sendCtl(subCmd, banner)
+            return
+        }
+        GuiUi.appendLog(logSv, logTv, "\n[*] Discovering $mac in BlueZ (5s) before '$subCmd'...\n")
+        sendCtl("scan bredr")
+        mainHandler.postDelayed({
+            sendCtl(subCmd, banner)
+            mainHandler.postDelayed({ sendCtl("scan off") }, 1500L)
+        }, 5000L)
+    }
+
+    private fun sendCtl(cmd: String, banner: String? = null) {
+        if (banner != null) GuiUi.appendLog(logSv, logTv, "\n[*] $banner\n")
+        btctlProc?.sendLine(cmd)
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        activeProc?.stop()
+        mainHandler.removeCallbacksAndMessages(null)
+        btctlProc?.sendLine("scan off")
+        btctlProc?.sendLine("quit")
+        btctlProc?.stop()
     }
 }
