@@ -26,7 +26,8 @@ data class HardwareStatus(
     val btHci: String = "none",
     val usbHid: String = "off",
     val can: String = "none",
-    val rootOk: Boolean = false
+    val rootOk: Boolean = false,
+    val rootMessage: String = ""
 )
 
 object ToolCatalog {
@@ -122,14 +123,21 @@ object ToolCatalog {
             elif [ -x /data/local/nhsystem/kali-arm64/opt/pwnphone2/scripts/pwn2-status.sh ]; then
               /system/bin/sh /data/local/nhsystem/kali-arm64/opt/pwnphone2/scripts/pwn2-status.sh --json
             else
-              echo '{"kernel":"not_deployed","wifi_mode":"?","ext_wifi":"none","bt_hci":"none","usb_hid":"off","can":"none"}'
+              echo '{"kernel":"scripts_not_deployed","wifi_mode":"?","ext_wifi":"none","bt_hci":"none","usb_hid":"off","can":"none"}'
             fi
         """.trimIndent()
         return try {
             val proc = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
             val out = proc.inputStream.bufferedReader().readText().trim()
-            proc.waitFor()
-            val jsonLine = out.lineSequence().lastOrNull { it.startsWith("{") } ?: return HardwareStatus(kernel = "no root / missing")
+            val rc = proc.waitFor()
+            val jsonLine = out.lineSequence().lastOrNull { it.startsWith("{") }
+            if (rc != 0 || jsonLine == null) {
+                return HardwareStatus(
+                    kernel = "Magisk root not granted yet",
+                    rootOk = false,
+                    rootMessage = "This app hasn't received Magisk root permission yet. Grant Superuser access in Magisk or tap Request Root."
+                )
+            }
             val obj = JSONObject(jsonLine)
             HardwareStatus(
                 kernel = obj.optString("kernel", "?"),
@@ -141,7 +149,11 @@ object ToolCatalog {
                 rootOk = true
             )
         } catch (e: Exception) {
-            HardwareStatus(kernel = "root denied: ${e.message ?: "err"}", rootOk = false)
+            HardwareStatus(
+                kernel = "Magisk root not granted yet",
+                rootOk = false,
+                rootMessage = "This app hasn't received Magisk root permission yet (${e.message ?: "su unavailable"})."
+            )
         }
     }
 

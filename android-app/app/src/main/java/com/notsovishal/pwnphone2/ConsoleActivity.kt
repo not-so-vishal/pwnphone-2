@@ -12,6 +12,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import java.io.BufferedWriter
 import java.io.OutputStreamWriter
@@ -34,13 +37,32 @@ class ConsoleActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
 
         activeTool = ToolCatalog.findById(intent.getStringExtra(EXTRA_TOOL_ID))
+
+        val baseH = dp(14)
+        val baseV = dp(10)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0B0F14"))
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(baseH, baseV, baseH, baseV)
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, windowInsets ->
+            val bars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars()
+                    or WindowInsetsCompat.Type.displayCutout()
+                    or WindowInsetsCompat.Type.ime()
+            )
+            v.setPadding(
+                baseH + bars.left,
+                baseV + bars.top,
+                baseH + bars.right,
+                baseV + bars.bottom
+            )
+            windowInsets
         }
 
         // Top bar
@@ -50,15 +72,18 @@ class ConsoleActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(8))
         }
         val titleTv = TextView(this).apply {
-            text = activeTool?.let { "${it.title}  (${it.script})" } ?: "Unknown Tool"
-            textSize = 15f
+            text = activeTool?.let { "${it.title} (${it.script})" } ?: "Unknown Tool"
+            textSize = 14f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             setTextColor(Color.parseColor("#00E676"))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { rightMargin = dp(8) }
         }
         val stopBtn = MaterialButton(this).apply {
             text = "STOP + Restore"
             textSize = 12f
+            minimumWidth = 0
+            setPadding(dp(12), dp(6), dp(12), dp(6))
             setBackgroundColor(Color.parseColor("#D32F2F"))
             setTextColor(Color.WHITE)
             setOnClickListener { stopAndRestore() }
@@ -173,9 +198,17 @@ class ConsoleActivity : AppCompatActivity() {
                     runOnUiThread { appendLog(chunk) }
                 }
                 val rc = p.waitFor()
-                runOnUiThread { appendLog("\n[*] Process exited (rc=$rc).\n") }
+                runOnUiThread {
+                    if (rc != 0) {
+                        appendLog("\n[!] Process exited (rc=$rc). If Magisk root hasn't been granted yet, enable Pwn Phone 2 in Magisk -> Superuser.\n")
+                    } else {
+                        appendLog("\n[*] Process exited (rc=0).\n")
+                    }
+                }
             } catch (e: Exception) {
-                runOnUiThread { appendLog("\n[!] Error: ${e.message}\n") }
+                runOnUiThread {
+                    appendLog("\n[!] Could not invoke su (Magisk root not granted yet): ${e.message}\n")
+                }
             }
         }
     }
