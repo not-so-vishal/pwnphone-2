@@ -30,6 +30,10 @@ for iface in /sys/class/net/wlan*; do
   [ -e "$iface" ] || continue
   name="${iface##*/}"
   [ "$name" = "wlan0" ] && continue
+  drv=$(readlink -f "$iface/device/driver" 2>/dev/null || true)
+  case "${drv##*/}" in
+    icnss|icnss2|cnss2|wlan) continue ;;
+  esac
   EXT_WIFI="$name"; break
 done
 
