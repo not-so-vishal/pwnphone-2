@@ -20,9 +20,9 @@ LOG=/data/local/tmp/pwnphone2-boot.log
       "$CH/opt/pwnphone2/captures/handshakes" \
       "$CH/opt/pwnphone2/captures/net" \
       "$CH/opt/pwnphone2/captures/can"
-    cp -f "$MODDIR/kali-scripts/"*.sh "$DEST/" 2>/dev/null
+    cp -f "$MODDIR/kali-scripts/"*.sh "$MODDIR/kali-scripts/"*.py "$DEST/" 2>/dev/null
     cp -f "$MODDIR/kali-scripts/lib/"* "$DEST/lib/" 2>/dev/null
-    chmod 755 "$DEST/"*.sh "$DEST/lib/"* 2>/dev/null
+    chmod 755 "$DEST/"*.sh "$DEST/"*.py "$DEST/lib/"* 2>/dev/null
     echo "deployed kali-scripts to $DEST" >> "$LOG"
   else
     echo "kali-arm64 chroot not found at $CH" >> "$LOG"

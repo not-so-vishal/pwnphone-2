@@ -201,7 +201,7 @@ class BluetoothGuiActivity : AppCompatActivity() {
         ))
         reconBox.addView(btnRow(
             "Adapter Info" to "#37474F" to { runAction("hciconfig -a; btmgmt info 2>/dev/null || true", "Reading hci0 info...") },
-            "RFCOMM Scan" to "#00695C" to { withTargetMac { mac -> runAction("rfcomm scan ${GuiShell.shellQuote(mac)} 2>&1 || sdptool search SP ${GuiShell.shellQuote(mac)}", "Scanning RFCOMM on $mac...") } },
+            "RFCOMM Scan" to "#00695C" to { withTargetMac { mac -> runAction("python3 /opt/pwnphone2/scripts/bt-rfcomm-scan.py ${GuiShell.shellQuote(mac)}", "Probing RFCOMM channels 1-30 on $mac...") } },
             "BLE Recon" to "#0277BD" to { runAction("timeout 12 bettercap -no-colors -eval 'ble.recon on; sleep 10; ble.show; quit'", "Running 10s Bettercap BLE recon...") }
         ))
         root.addView(reconBox)
