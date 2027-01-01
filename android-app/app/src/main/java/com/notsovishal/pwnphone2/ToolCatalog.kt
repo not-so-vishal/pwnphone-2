@@ -164,7 +164,13 @@ object ToolCatalog {
             else
               CH=/data/local/nhsystem/kali-arm64
               [ -x /data/data/com.offsec.nethunter/scripts/bootkali_init ] && sh /data/data/com.offsec.nethunter/scripts/bootkali_init >/dev/null 2>&1
+              [ -c "${'$'}CH/dev/urandom" ] || mount -o bind /dev "${'$'}CH/dev" 2>/dev/null
+              [ -e "${'$'}CH/proc/self" ] || mount -t proc proc "${'$'}CH/proc" 2>/dev/null
+              [ -d "${'$'}CH/sys/class" ] || mount -t sysfs sysfs "${'$'}CH/sys" 2>/dev/null
               unset LD_PRELOAD
+              if [ -x "${'$'}CH/usr/bin/python3" ] && [ -f "${'$'}CH/opt/pwnphone2/scripts/lib/pty_run.py" ]; then
+                exec chroot "${'$'}CH" /usr/bin/env HOME=/root TERM=xterm-256color PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /usr/bin/python3 /opt/pwnphone2/scripts/lib/pty_run.py "/opt/pwnphone2/scripts/$script"
+              fi
               exec chroot "${'$'}CH" /usr/bin/env HOME=/root TERM=xterm-256color PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin "/opt/pwnphone2/scripts/$script"
             fi
         """.trimIndent()

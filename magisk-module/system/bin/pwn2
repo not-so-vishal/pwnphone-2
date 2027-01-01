@@ -14,27 +14,22 @@ export PATH=/system/bin:/system/xbin:/sbin:/vendor/bin:/data/adb/magisk
 ensure_chroot_mounts() {
   if [ -x "$NH_SCRIPTS/bootkali_init" ]; then
     sh "$NH_SCRIPTS/bootkali_init" >/dev/null 2>&1
-    return 0
   fi
-  for pair in "proc:$CH/proc:proc" "sysfs:$CH/sys:sysfs"; do
-    t="${pair##*:}"
-    if ! grep -q " $t " /proc/mounts 2>/dev/null; then
-      fstype="${pair%%:*}"
-      mount -t "$fstype" "$fstype" "$t" 2>/dev/null
-    fi
-  done
-  for b in "/dev:$CH/dev" "/system:$CH/system"; do
-    src="${b%%:*}"
-    dst="${b##*:}"
-    if ! grep -q " $dst " /proc/mounts 2>/dev/null; then
-      mount -o bind "$src" "$dst" 2>/dev/null
-    fi
-  done
+  [ -e "$CH/proc/self" ] || mount -t proc proc "$CH/proc" 2>/dev/null
+  [ -d "$CH/sys/class" ] || mount -t sysfs sysfs "$CH/sys" 2>/dev/null
+  [ -c "$CH/dev/urandom" ] || mount -o bind /dev "$CH/dev" 2>/dev/null
+  [ -d "$CH/system/bin" ] || mount -o bind /system "$CH/system" 2>/dev/null
 }
 
 run_kali() {
   ensure_chroot_mounts
   unset LD_PRELOAD
+  if [ -x "$CH/usr/bin/python3" ] && [ -f "$SCRIPTS/lib/pty_run.py" ]; then
+    exec chroot "$CH" /usr/bin/env \
+      HOME=/root TERM="${TERM:-xterm-256color}" \
+      PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+      /usr/bin/python3 /opt/pwnphone2/scripts/lib/pty_run.py "$@"
+  fi
   exec chroot "$CH" /usr/bin/env \
     HOME=/root TERM="${TERM:-xterm-256color}" \
     PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \

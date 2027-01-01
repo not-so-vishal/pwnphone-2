@@ -24,7 +24,7 @@ class ConsoleActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_TOOL_ID = "extra_tool_id"
-        private val ANSI_REGEX = Regex("\u001B\\[[;?0-9]*[a-zA-Z]|\u001B\\][^\u0007]*\u0007")
+        private val ANSI_REGEX = Regex("\u001B\\[[;?0-9]*[a-zA-Z]|\u001B\\][^\u0007]*\u0007|\u001B\\([AB012]")
     }
 
     private val ioPool = Executors.newCachedThreadPool()
@@ -120,7 +120,7 @@ class ConsoleActivity : AppCompatActivity() {
             ).apply { topMargin = dp(8) }
         }
         val quickRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("1", "2", "3", "4", "y", "n", "q", "Enter").forEach { token ->
+        listOf("Ctrl+C", "1", "2", "3", "4", "y", "n", "q", "Enter").forEach { token ->
             val btn = MaterialButton(this).apply {
                 text = token
                 textSize = 11f
@@ -131,7 +131,11 @@ class ConsoleActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { rightMargin = dp(6) }
                 setOnClickListener {
-                    if (token == "Enter") sendLine("") else sendLine(token)
+                    when (token) {
+                        "Ctrl+C" -> sendRaw("\u0003")
+                        "Enter" -> sendLine("")
+                        else -> sendLine(token)
+                    }
                 }
             }
             quickRow.addView(btn)
@@ -194,7 +198,10 @@ class ConsoleActivity : AppCompatActivity() {
                 val buf = CharArray(512)
                 var n: Int
                 while (reader.read(buf).also { n = it } != -1) {
-                    val chunk = String(buf, 0, n).replace(ANSI_REGEX, "")
+                    val chunk = String(buf, 0, n)
+                        .replace("\r\n", "\n")
+                        .replace("\r", "\n")
+                        .replace(ANSI_REGEX, "")
                     runOnUiThread { appendLog(chunk) }
                 }
                 val rc = p.waitFor()
@@ -221,11 +228,14 @@ class ConsoleActivity : AppCompatActivity() {
 
     private fun sendLine(line: String) {
         appendLog("> $line\n")
+        sendRaw("$line\n")
+    }
+
+    private fun sendRaw(raw: String) {
         ioPool.execute {
             try {
                 stdinWriter?.apply {
-                    write(line)
-                    newLine()
+                    write(raw)
                     flush()
                 }
             } catch (_: Exception) {
@@ -259,6 +269,10 @@ class ConsoleActivity : AppCompatActivity() {
 
     private fun appendLog(chunk: String) {
         outputTv.append(chunk)
+        val total = outputTv.length()
+        if (total > 25000) {
+            outputTv.editableText?.delete(0, total - 20000)
+        }
         scrollView.post { scrollView.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 

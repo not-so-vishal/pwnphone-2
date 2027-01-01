@@ -29,4 +29,5 @@ if [ "$(cat /sys/class/net/"$TARGET_IF"/type 2>/dev/null)" != "803" ]; then
 fi
 
 cd "$PWN2_CAP_DIR/wireless" || exit 1
-kismet -c "$MON_IF"
+echo "[i] Kismet web UI (when ready): http://127.0.0.1:2501"
+kismet --no-ncurses-wrapper -c "$MON_IF"

@@ -14,8 +14,8 @@ package_zip() {
   cp -a "$ROOT_DIR/magisk-module/." "$stage/"
   mkdir -p "$stage/kali-scripts/lib"
   cp -f "$ROOT_DIR/kali-scripts/"*.sh "$stage/kali-scripts/"
-  cp -f "$ROOT_DIR/kali-scripts/lib/"*.sh "$stage/kali-scripts/lib/"
-  chmod 755 "$stage/kali-scripts/"*.sh "$stage/kali-scripts/lib/"*.sh \
+  cp -f "$ROOT_DIR/kali-scripts/lib/"* "$stage/kali-scripts/lib/"
+  chmod 755 "$stage/kali-scripts/"*.sh "$stage/kali-scripts/lib/"* \
     "$stage/customize.sh" "$stage/service.sh" "$stage/uninstall.sh" \
     "$stage/system/bin/pwn2"
 
@@ -50,8 +50,8 @@ deploy_local() {
     DEST=\$CH/opt/pwnphone2/scripts
     mkdir -p \$DEST/lib \$CH/opt/pwnphone2/captures/wireless \$CH/opt/pwnphone2/captures/handshakes \$CH/opt/pwnphone2/captures/net \$CH/opt/pwnphone2/captures/can
     cp -f '$ROOT_DIR/kali-scripts/'*.sh \$DEST/
-    cp -f '$ROOT_DIR/kali-scripts/lib/'*.sh \$DEST/lib/
-    chmod 755 \$DEST/*.sh \$DEST/lib/*.sh
+    cp -f '$ROOT_DIR/kali-scripts/lib/'* \$DEST/lib/
+    chmod 755 \$DEST/*.sh \$DEST/lib/*
     if command -v magisk >/dev/null 2>&1 && [ -f '$OUT_DIR/$ZIP_NAME' ]; then
       magisk --install-module '$OUT_DIR/$ZIP_NAME'
     fi
