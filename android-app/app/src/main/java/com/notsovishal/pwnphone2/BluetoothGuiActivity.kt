@@ -223,7 +223,7 @@ class BluetoothGuiActivity : AppCompatActivity() {
         ))
         attackBox.addView(btnRow(
             "L2Test" to "#2E7D32" to { withTargetMac { mac -> runAction("timeout 8 l2test -n ${GuiShell.shellQuote(mac)}", "Testing L2CAP link to $mac...") } },
-            "Paired List" to "#37474F" to { runAction("bt-device -l 2>&1 || bluetoothctl devices", "Listing known BlueZ devices...") },
+            "HFP Probe" to "#AD1457" to { withTargetMac { mac -> runAction("python3 /opt/pwnphone2/scripts/bt-hfp-probe.py ${GuiShell.shellQuote(mac)}", "Probing unauthenticated HFP SLC on $mac...") } },
             "bluetoothctl" to "#455A64" to {
                 startActivity(Intent(this, ConsoleActivity::class.java).apply {
                     putExtra(ConsoleActivity.EXTRA_TOOL_ID, "kali_shell")
